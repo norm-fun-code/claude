@@ -16,7 +16,7 @@ describe('location overlay',()=>{
    const school=bk.find(r=>r.yr>=2031&&r.tuFull>0),ns=n.find(r=>r.yr===school.yr);
    expect(ns.tuFull).toBeCloseTo(school.tuFull*.5,0);
    expect(ns.taxCity).toBe(0);expect(ns.taxNY).toBeGreaterThan(0);
-   for(const r of n){expect(r.totEFull).toBe(r.hFull+Object.values(r.livFullParts).reduce((a,b)=>a+b,0)+r.ccFull+r.tuFull+r.eAdj);expect(Number.isFinite(r.netWorth)).toBe(true);}
+   for(const r of n){expect(r.totEFull).toBe(r.hFull+r.upkeepFull+Object.values(r.livFullParts).reduce((a,b)=>a+b,0)+r.ccFull+r.tuFull+r.eAdj);expect(Number.isFinite(r.netWorth)).toBe(true);}
    expect(JSON.stringify(p)).not.toContain('locationConfig');
   }
  });

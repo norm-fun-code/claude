@@ -308,7 +308,7 @@ function experienceHousing(R){
   rb.hidden=experienceHousingView!=='rentbuy';hs.hidden=experienceHousingView==='rentbuy';
   // These preview controls share the existing rent/buy override state; no saved input is changed.
   const controls=document.createElement('section');controls.className='ex-panel ex-home-controls';
-  const keys=['homePrice','homePurchaseYear','downPctg','mortgageRate'];
+  const keys=['homePrice','homePurchaseYear','downPctg','mortgageRate','maintBase'];
   controls.innerHTML='<div class="ex-panel-head"><h3>Explore the purchase</h3><span>Preview · apply explicitly</span></div><div class="ex-control-grid">'+keys.map(key=>{
     const f=RB_LEVERS.find(x=>x[0]===key),v=rbVal(key),min=key==='homePurchaseYear'?R[0].yr:Math.min(f[2],v),max=key==='homePurchaseYear'?R.at(-1).yr:Math.max(f[3],v);
     return `<label>${f[1]}<output id="exHome-${key}">${f[5](v)}</output><input type="range" aria-label="${f[1]}" min="${min}" max="${max}" step="${f[4]}" value="${v}" oninput="experienceHomePeek('${key}',this.value)" onchange="rbSet('${key}',this.value)"></label>`;
@@ -351,8 +351,8 @@ function experienceHousing(R){
 }
 function experienceHomePeek(key,value){
   const q=rbParams();if(key){q[key]=Number(value);const f=RB_LEVERS.find(x=>x[0]===key);document.getElementById('exHome-'+key).textContent=f[5](Number(value));}
-  const cost=housingMonthlyCost(q).all;
-  const el=document.getElementById('exHomeLive');if(el)el.innerHTML=experienceMetric('Monthly carrying cost',experienceMoney(cost),'Mortgage, tax, maintenance & insurance')+experienceMetric('Down payment',experienceMoney(q.homePrice*q.downPctg/100),'Excludes closing costs')+experienceMetric('Purchase year',q.homePurchaseYear,'');
+  const cost=housingMonthlyCost(q);
+  const el=document.getElementById('exHomeLive');if(el)el.innerHTML=experienceMetric('Monthly housing payment',experienceMoney(cost.all),'Mortgage, property tax & homeowners insurance')+experienceMetric('Annual home upkeep',experienceMoney(cost.maint*12),'Maintenance and repair reserve')+experienceMetric('Down payment',experienceMoney(q.homePrice*q.downPctg/100),'Excludes closing costs')+experienceMetric('Purchase year',q.homePurchaseYear,'');
 }
 function experienceCompare(){
   const ca=document.getElementById('chartArea');
@@ -469,7 +469,7 @@ function experienceMobileTools(){
  document.getElementById('exToolsOverlay')?.remove();const el=document.createElement('div');el.id='exToolsOverlay';el.className='ex-tools-overlay';el.innerHTML='<div class="ex-tools-sheet"><button class="ex-tools-close ui-btn" onclick="document.getElementById(\'exToolsOverlay\').remove()">Close ×</button><h3>Details & tools</h3>'+[['Accounts & holdings',"experienceUtility('today','overview')"],['Stripe equity',"experienceUtility('stripe')"],['Watchlist',"experienceUtility('today','watch')"],['Plan assumptions',"experienceUtility('inputs')"],['Guided walkthrough','openGuidedWalkthrough()'],['Present with demo numbers','enterDemoMode()'],['Export CSV','exportCSV()'],['Print / PDF','printPDF()']].map(([l,fn])=>'<button onclick="document.getElementById(\'exToolsOverlay\').remove();'+fn+'">'+l+' ↗</button>').join('')+'</div>';document.body.append(el);}
 
 function experienceBudgetRanking(row,actual,mode){
- const values={...row.livFullParts,housing:row.hFull,childcare:row.ccFull,tuition:row.tuFull,...(row.eAdj?{oneoff:row.eAdj}:{})};
+ const values={...row.livFullParts,housing:row.hFull,upkeep:row.upkeepFull??0,childcare:row.ccFull,tuition:row.tuFull,...(row.eAdj?{oneoff:row.eAdj}:{})};
  return Object.entries(values).map(([key,v])=>({key,planned:v/12,actual:actual?.lines[key]?.perMonth??null})).filter(x=>x.planned!==0||(x.actual??0)>0).filter(x=>mode!=='over'||x.actual!=null&&x.actual>x.planned).sort((a,b)=>mode==='over'?(b.actual-b.planned)-(a.actual-a.planned):(b.actual??b.planned)-(a.actual??a.planned));
 }
 function experienceBudgetReveal(key){const el=key==='oneoff'?document.getElementById('bd-g-oneoff'):document.querySelector('.bd-row[data-line="'+key+'"]');if(!el)return;for(let parent=el.parentElement;parent;parent=parent.parentElement){if(parent.tagName==='DETAILS'){parent.open=true;if(parent.dataset.fold)experienceFolds.add(parent.dataset.fold);}}document.querySelectorAll('.ex-row-highlight').forEach(n=>n.classList.remove('ex-row-highlight'));el.classList.add('ex-row-highlight');el.scrollIntoView({behavior:_reduceMotion()?'instant':'smooth',block:'center'});const details=el.querySelector('.ex-row-detail');if(details?.hidden)el.querySelector('.ex-row-more')?.click();}
@@ -733,8 +733,8 @@ function flowActual(months,rows){
  return {inputs,groups:[['Spending',out],['Remaining',[['Income left after spending',Math.max(0,income-spend)]]],['Income reversals',[['Reversed income',Math.max(0,-income)]]]],note:'Posted Monarch transactions. Transfers and card payments excluded. Remaining income is not verified savings.'};
 }
 function flowBudget(r,a){
- const labels={housing:'Housing',tuition:'Tuition',childcare:'Childcare',oneoff:'Events & adjustments',groceries:'Groceries',medical:'Medical',shopping:'Shopping',clothing:'Clothing',dining:'Dining',vacations:'Vacations',auto:'Auto',insurance:'Insurance',misc:'Miscellaneous',entertainment:'Entertainment',charity:'Charity',transit:'Transit',utilities:'Utilities & phone'};
- const spend=Object.entries({...r.livFullParts,housing:r.hFull,tuition:r.tuFull,childcare:r.ccFull,oneoff:r.eAdj}).map(([k,v])=>[labels[k]||k,Number(v)||0]);
+ const labels={housing:'Housing',upkeep:'Home upkeep',tuition:'Tuition',childcare:'Childcare',oneoff:'Events & adjustments',groceries:'Groceries',medical:'Medical',shopping:'Shopping',clothing:'Clothing',dining:'Dining',vacations:'Vacations',auto:'Auto',insurance:'Insurance',misc:'Miscellaneous',entertainment:'Entertainment',charity:'Charity',transit:'Transit',utilities:'Utilities & phone'};
+ const spend=Object.entries({...r.livFullParts,housing:r.hFull,upkeep:r.upkeepFull,tuition:r.tuFull,childcare:r.ccFull,oneoff:r.eAdj}).map(([k,v])=>[labels[k]||k,Number(v)||0]);
  const cash=r.normCash||0,stock=r.normStock||0,other=r.otherInc||0,nancy=r.gross-cash-stock,net=r.netTC,flow=net-r.totEFull;
  const inputs=[['Norm · cash pay',cash],['Norm · vested stock',stock],['Nancy · gross earnings',nancy],['Other modeled income',other],['Budget credits',-spend.filter(x=>x[1]<0).reduce((n,x)=>n+x[1],0)],['Funding gap',Math.max(0,-flow)]];
  const excess=Math.max(0,flow),save=Math.min(excess,Math.max(0,a?.saving?.total||0)),held=Math.min(excess-save,Math.max(0,a?.investing?.stripe||0)),ded=r.gross+other-net-r.tax,overhead=Math.max(0,Math.min(ded,r.bizOverhead||0));

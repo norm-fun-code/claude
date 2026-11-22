@@ -887,8 +887,11 @@ function run(p,rets,compiledGrants){
     const homeVal=sub?p.homePrice*(1+p.homeAppreciation)**(yr-p.homePurchaseYear):0;
     const ptax=sub?ptRate*homeVal:0;
     const monthlyRent=modeledMonthlyRent(p,yr);
-  const mortgagePayment=sub&&yr<p.homePurchaseYear+30?am:0;
-  let h=sub?mortgagePayment+ptax+(p.maintBase+insuranceFor(p.homePrice,p))*1.02**(yr-p.homePurchaseYear):monthlyRent*12;
+    const mortgagePayment=sub&&yr<p.homePurchaseYear+30?am:0;
+    const ownershipInflation=sub?1.02**(yr-p.homePurchaseYear):1;
+    const annualInsurance=sub?insuranceFor(p.homePrice,p):0;
+    let payment=sub?mortgagePayment+ptax+annualInsurance*ownershipInflation:monthlyRent*12;
+    let housingAndUpkeep=sub?mortgagePayment+ptax+((p.maintBase??0)+annualInsurance)*ownershipInflation:payment;
     const inf=(1+p.expenseInflation)**(yr-sy);
     let gr=p.baseGroceries*inf,di=p.baseDining*inf,sh=p.baseShopping*inf,va=(nk>0?p.postKidVacations:p.baseVacations)*inf;
     let au=p.baseAuto*inf,ins=p.baseInsurance*inf,mi=p.baseMisc*inf,en=p.baseEntertainment*inf;
@@ -971,10 +974,14 @@ function run(p,rets,compiledGrants){
     // a few hundred dollars is exactly the kind of thing this table exists to rule out.
     cc*=stressCost;
     const frozen=fiOn?p._fiExpenses?.[yr]:null;
-    if(frozen){h=frozen.h;cc=frozen.cc;for(const k of Object.keys(livRaw))livRaw[k]=frozen.liv[k]??0;liv=sumParts(livRaw);}
+    if(frozen){payment=frozen.h;housingAndUpkeep=payment+(frozen.upkeep??0);cc=frozen.cc;for(const k of Object.keys(livRaw))livRaw[k]=frozen.liv[k]??0;liv=sumParts(livRaw);}
     const livFullParts=roundParts(livRaw,1);
-    const hFull=h,livFull=liv,ccFull=cc;
-    if(stub<1){h*=stub;cc*=stub}
+    // Round ownership costs together so splitting upkeep preserves the spending total.
+    const hFull=Math.round(payment),h=Math.round(payment*stub);
+    const upkeepFull=Math.round(housingAndUpkeep)-hFull;
+    const upkeep=Math.round(housingAndUpkeep*stub)-h;
+    const livFull=liv,ccFull=cc;
+    if(stub<1)cc*=stub;
     const livParts=stub<1?roundParts(livRaw,stub):livFullParts;
     liv=sumParts(livParts);
     tC+=cc;
@@ -995,17 +1002,17 @@ function run(p,rets,compiledGrants){
     }
     if(stub<1)tu*=stub;
     tT+=tu;
-    // Rounded components, summed — not the raw sum, rounded. h, liv, cc and tu are each
-    // displayed, and on a third of the plan's years the four of them did not add up to the
+    // Rounded components, summed — not the raw sum, rounded. Each expense line is
+    // displayed, and independently rounding the raw total can disagree with the
     // total printed beneath them. Same fault as `nw` and `netWorth`, same fix: the number on
     // screen is the sum of the numbers on screen.
     // A one-off for this year alone — see expenseAdjFor. It is real spending, so it lands in
     // the total the cash waterfall and the net-flow figure are computed from, not in a note
     // beside it.
     const eAdj=(frozen?frozen.oneoff:expenseAdjFor(p,yr,sy)+probeAdjFor(p,yr)+itemAdds.oneOff)+fiHealth;
-    const totE=Math.round(h)+Math.round(liv)+Math.round(cc)+Math.round(tu)+eAdj;
+    const totE=h+upkeep+Math.round(liv)+Math.round(cc)+Math.round(tu)+eAdj;
     // Same summing discipline: rounded components summed, never a rounded raw sum.
-    const totEFull=Math.round(hFull)+Math.round(livFull)+Math.round(ccFull)+Math.round(tuFull)+eAdj;
+    const totEFull=hFull+upkeepFull+Math.round(livFull)+Math.round(ccFull)+Math.round(tuFull)+eAdj;
     // The whole-year counterparts of surp, flow and gap, from the whole-year income above.
     // On a year that is not a stub these equal the figures beside them, which is the check
     // that the substitution was right rather than merely plausible.
@@ -1192,7 +1199,7 @@ function run(p,rets,compiledGrants){
     const taxRetirement=Math.round(fiRetTax);
     R.push({yr,stripeSalesBlocked,taxInvestment,taxRetirement,taxTotal:tax.allInTax+taxInvestment+taxRetirement,normG:Math.round(normCash)+Math.round(normStock),normCash:Math.round(normCash),normStock:Math.round(normStock),
       nancyG:Math.round(nancyGross),gross:tax.gross,tax:tax.allInTax,effRate:tax.effRate,
-      inc:Math.round(inc),netTC:tax.net,preTax:tax.pretax,bizOverhead:tax.overhead,otherInc:tax.otherIncome,h:Math.round(h),ptax:Math.round(ptax),hv:Math.round(hv),
+      inc:Math.round(inc),netTC:tax.net,preTax:tax.pretax,bizOverhead:tax.overhead,otherInc:tax.otherIncome,h,upkeep,ptax:Math.round(ptax),hv:Math.round(hv),
       fiActive:fiOn,fiHealth:Math.round(fiHealth),fiNormSE:Math.round(fiNormSE),fiNancyOverhead:Math.round(nancyOH),fiRetDraw:Math.round(fiRetDraw),fiRetTax:Math.round(fiRetTax),fiSSGainTax:Math.round(fiSSGainTax),fiPrivateSold:Math.round(privateSold),fiPrivateGainTax:Math.round(privateGainTax),fiPrivateRealizedGains:Math.round(privateRealizedGains),fiPrivateTradable:Math.round(privateTradable),fiPrivateBasis:Math.round(privateTradableBasis),fiPrivateUnlocked:privateUnlocked,fiSSNorm:Math.round(ss?ss.norm:0),fiSSNancy:Math.round(ss?ss.nancy:0),fiSS:Math.round(socialSecurity),fiSSWithheld:Math.round(ss?ss.withheld:0),fiSSTaxable:fiFinalTax.taxableSS,fiMagi:fiFinalTax.agi+(fiOn?fiRealizedGains:sold*gp+(gainsRate>0?(holdTax+newSaleTax)/gainsRate:0)),fiMedicare:Math.round(medicare.incremental),fiIRMAA:Math.round(medicare.irmaa),fiSSProvisional:fiOn?!(fi.normSSMonthly>0&&fi.nancySSMonthly>0):false,fiNetEarned:fiOn?calcTax(grossIncome,{...taxP,_socialSecurity:0},yr,ctcKids).net:tax.net,fiFundingNeed:fiOn?Math.max(0,-surpFull)+dpThis:0,fiContribution:fiOn?fiContrib:0,fiEmployerMatch:fiOn?0:p.company401kMatch,
       liv:Math.round(liv),livParts,livFullParts,livSrc,livAdds:Object.fromEntries(Object.entries(itemAdds.lines).map(([k,v])=>[k,Math.round(v)])),cc:Math.round(cc),tu:Math.round(tu),eAdj,totE,
       // The WHOLE calendar year, stub or not. On a full year each equals its counterpart.
@@ -1201,7 +1208,7 @@ function run(p,rets,compiledGrants){
       // year-end balances are unchanged by any of this.
       // …and the components of it, so a breakdown opened from a full-year total does not
       // answer with the remainder and contradict the figure that was clicked.
-      childEducation,hFull:Math.round(hFull),ccFull:Math.round(ccFull),tuFull:Math.round(tuFull),
+      childEducation,hFull,upkeepFull,ccFull:Math.round(ccFull),tuFull:Math.round(tuFull),
       totEFull,incFull:Math.round(incFull),
       flowFull:Math.round(flowFull),gapFull:Math.round(Math.max(0,-surpFull)),
       surp:Math.round(surp),
@@ -1363,7 +1370,7 @@ function housingMonthlyCost(p,price=p.homePrice){
   const pi=mPmt(price*(1-(p.downPctg||0)/100),(p.mortgageRate||0)/100)/12;
   const tax=locationPropertyRate(q,p.homePurchaseYear)*price/12;
   const maint=(p.maintBase||0)/12,insurance=insuranceFor(price,p)/12;
-  const annual=12*(pi+tax+maint+insurance);
+  const annual=12*(pi+tax+insurance);
   return {pi,tax,maint,insurance,annual,all:Math.round(annual)/12};
 }
 function housingCostPerDollar(p){

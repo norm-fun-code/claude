@@ -32,7 +32,7 @@ function renderDecisionRoom(R,host){
   const otherOpen=document.querySelector('#'+_drHost+' .dr-other')?.open;
   const events=PlannerDecisions.milestones(P,R);
   const practiceFields=Object.entries(PlannerDecisions.fields).filter(([key])=>key.startsWith('nancy'));
-  const others=Object.entries(PlannerDecisions.fields).filter(([key])=>!key.startsWith('nancy')&&(P.housingMode!=='rent'||!['homePrice','homePurchaseYear','mortgageRate','downPctg'].includes(key)));
+  const others=Object.entries(PlannerDecisions.fields).filter(([key])=>!key.startsWith('nancy')&&(P.housingMode!=='rent'||!['homePrice','homePurchaseYear','mortgageRate','downPctg','maintBase'].includes(key)));
   const renderControl=([key,f])=>{
     const value=decisionOverrides[key]??P[key];
     const min=['homePurchaseYear','nancyRampYear'].includes(key)?Math.min(P.planStartYear,value):Math.min(f.min,value);
@@ -48,7 +48,7 @@ function renderDecisionRoom(R,host){
        <details class="dr-other" ${otherOpen?'open':''}><summary>Other levers: housing, childcare &amp; returns</summary><div class="dr-presets">${[['smaller','A $200K smaller home'],['later','Buy 2 years later'],['rate','Mortgage rate +1%'],['down','10% more down'],['care','An extra $1K in childcare'],['returns','Returns 2 points lower']].filter(([key])=>P.housingMode!=='rent'||!['smaller','later','rate','down'].includes(key)).map(([key,label])=>`<button onclick="decisionPreset('${key}')">${label}</button>`).join('')}</div>${others.map(renderControl).join('')}</details>
       </div><div class="dr-impact"><div id="decisionImpact" aria-live="polite"></div><div class="dr-save"><label for="decisionName">Scenario name</label><input id="decisionName" type="text" maxlength="80" placeholder="e.g. More family time" value="${decisionEsc(decisionName)}" oninput="decisionName=this.value"><div><button id="decisionSave" class="dr-primary" onclick="decisionSaveScenario()">Save as new scenario</button><button class="dr-secondary" onclick="decisionAsk('variant')">Ask advisor about this</button></div><p id="decisionSaveStatus" role="status">Saving adds a separate scenario for comparison.</p></div></div></div>
     </section>
-    <details class="dr-method"><summary>What these numbers include</summary><p>All previews use your existing annual projection and tax model. Total net worth includes liquid assets, Stripe equity, home equity and retirement, less modeled debt. Retirement is also shown separately so you can see its contribution. Monthly margin is net flow: all after-tax pay less all modeled spending. A year can need part of the Stripe vest sold to cover spending and still have positive net flow; that is not a deficit, and the amount to sell is shown beside it. Liquid assets include investments and are not the same as cash. Net flow excludes the home down payment. The closing buffer uses the previous year-end investable balance — the diversified portfolio plus Stripe equity, since the funding waterfall sells held Stripe for the down payment once the portfolio reaches its reserve floor — less the down payment. It excludes closing costs and the capital-gains tax on those sales. The existing model continues employment income and retirement contributions through the end of the plan; this is not a retirement drawdown simulation. Returns are assumptions, not guaranteed outcomes. Changing home price holds maintenance and other expenses fixed unless you edit them in Settings. Changing childcare applies the monthly rate to each eligible child.</p></details>
+    <details class="dr-method"><summary>What these numbers include</summary><p>All previews use your existing annual projection and tax model. Total net worth includes liquid assets, Stripe equity, home equity and retirement, less modeled debt. Retirement is also shown separately so you can see its contribution. Monthly margin is net flow: all after-tax pay less all modeled spending. A year can need part of the Stripe vest sold to cover spending and still have positive net flow; that is not a deficit, and the amount to sell is shown beside it. Liquid assets include investments and are not the same as cash. Net flow excludes the home down payment. The closing buffer uses the previous year-end investable balance — the diversified portfolio plus Stripe equity, since the funding waterfall sells held Stripe for the down payment once the portfolio reaches its reserve floor — less the down payment. It excludes closing costs and the capital-gains tax on those sales. The existing model continues employment income and retirement contributions through the end of the plan; this is not a retirement drawdown simulation. Returns are assumptions, not guaranteed outcomes. Home upkeep uses its own annual budget. Changing childcare applies the monthly rate to each eligible child.</p></details>
   </div>`;
   decisionContext={R,events};
   decisionUpdatePreview();
@@ -117,10 +117,14 @@ function decisionUpdatePreview(){
     const good=worseUp?d<0:d>0;
     return `<td class="dr-chg ${good?'dr-up':'dr-down'}">${(d>0?'+':'−')+(f||fmt)(Math.abs(d))}</td>`;
   };
+  const housing=a.current.hFull/12,previewHousing=b.current.hFull/12;
+  const upkeep=a.current.upkeepFull??0,previewUpkeep=b.current.upkeepFull??0;
   const rows=[
     ['head',`In ${yr}`],
     ['Net flow / mo',decisionMoney(at(a.current.flowFull??a.current.flow)/12),decisionMoney(at(b.current.flowFull??b.current.flow)/12),
       chg(at(a.current.flowFull??a.current.flow)/12,at(b.current.flowFull??b.current.flow)/12,decisionMoney)],
+    ['Housing payment / mo',decisionMoney(at(housing)),decisionMoney(at(previewHousing)),chg(at(housing),at(previewHousing),decisionMoney,true)],
+    ...(upkeep||previewUpkeep?[['Home upkeep / yr',decisionMoney(at(upkeep)),decisionMoney(at(previewUpkeep)),chg(at(upkeep),at(previewUpkeep),decisionMoney,true)]]:[]),
     ['Total spending',fmt(at(a.current.totEFull??a.current.totE)),fmt(at(b.current.totEFull??b.current.totE)),chg(at(a.current.totEFull??a.current.totE),at(b.current.totEFull??b.current.totE),null,true)],
     ['Vest sold to cover',a.current.gap>0?fmt(at(a.current.gap)):'None',b.current.gap>0?fmt(at(b.current.gap)):'None',
       chg(at(a.current.gap),at(b.current.gap),null,true)],

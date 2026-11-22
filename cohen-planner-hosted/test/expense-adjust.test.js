@@ -34,7 +34,7 @@ describe('a one-off expense lands in the year it is named for', () => {
 
   it('keeps the components summing to the total exactly', () => {
     const r = yr(plan({ expenseAdjY1: 20000 }), 2027);
-    expect(r.h + r.liv + r.cc + r.tu + r.eAdj).toBe(r.totE);
+    expect(r.h + r.upkeep + r.liv + r.cc + r.tu + r.eAdj).toBe(r.totE);
   });
 
   it('is not inflated — a figure typed against a year is in that year\'s dollars', () => {
@@ -57,7 +57,7 @@ describe('a one-off expense lands in the year it is named for', () => {
   it('changes nothing at all when no adjustment is set', () => {
     const r = yr(plan(), 2027);
     expect(r.eAdj).toBe(0);
-    expect(r.h + r.liv + r.cc + r.tu).toBe(r.totE);
+    expect(r.h + r.upkeep + r.liv + r.cc + r.tu).toBe(r.totE);
   });
 });
 
@@ -99,13 +99,14 @@ describe('get_projection breaks a year down', () => {
 
   it('returns the four components, and they sum to the total exactly', () => {
     const e = T.getProjection({ P, from: 2027, to: 2027 }).years[0].expenses;
-    expect(e.housing + e.living + e.childcare + e.tuition + e.oneOffAdjustment).toBe(e.total);
+    expect(e.housing + e.homeUpkeep + e.living + e.childcare + e.tuition + e.oneOffAdjustment).toBe(e.total);
     expect(e.total).toBeGreaterThan(0);
   });
 
   it('says what housing and living actually contain, so the labels are not guesses', () => {
     const n = T.getProjection({ P, from: 2027, to: 2027 }).notes;
-    expect(n.expenses).toMatch(/mortgage \+ property tax \+ insurance \+ maintenance/);
+    expect(n.expenses).toMatch(/mortgage \+ property tax \+ insurance once the home is bought/);
+    expect(n.expenses).toContain('Home upkeep covers maintenance and repairs');
     expect(n.expenses).toMatch(/groceries, dining, shopping/);
   });
 
@@ -161,7 +162,7 @@ describe('what the advisor is told, and what the table shows', () => {
   });
 
   it('carries the current year\'s composition in the live context as well', () => {
-    expect(html).toContain('• Housing ${fmt(y26.h)} · Living ${fmt(y26.liv)} · Childcare ${fmt(y26.cc)} · Tuition ${fmt(y26.tu)}');
+    expect(html).toContain('· Living ${fmt(y26.liv)} · Childcare ${fmt(y26.cc)} · Tuition ${fmt(y26.tu)}');
     expect(html).toMatch(/For ANY other year's breakdown call get_projection/);
   });
 
@@ -187,8 +188,8 @@ describe('what the advisor is told, and what the table shows', () => {
   });
 
   it('exports a one-off column too, so the CSV columns still sum to its total', () => {
-    expect(html).toContain("'Housing','Living','Childcare','Tuition','One-Off Adjustment','Total Expenses (modeled)'");
-    expect(html).toContain('r.h,r.liv,r.cc,r.tu,r.eAdj,r.totE,');
+    expect(html).toContain("'Housing','Home Upkeep','Living','Childcare','Tuition','One-Off Adjustment','Total Expenses (modeled)'");
+    expect(html).toContain('r.h,r.upkeep,r.liv,r.cc,r.tu,r.eAdj,r.totE,');
   });
 
   it('keeps the money rule the cockpit uses, rather than a second one beside it', () => {
@@ -281,7 +282,7 @@ describe('living opens out into its twelve lines', () => {
     for (const obs of [null, '2026-09-16']) {
       for (const r of M.run(plan({ observedOn: obs })).R) {
         expect(M.LIV_KEYS.reduce((s, k) => s + r.livParts[k], 0)).toBe(r.liv);
-        expect(r.h + r.liv + r.cc + r.tu + r.eAdj).toBe(r.totE);
+        expect(r.h + r.upkeep + r.liv + r.cc + r.tu + r.eAdj).toBe(r.totE);
       }
     }
   });

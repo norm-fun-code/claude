@@ -51,7 +51,7 @@ describe('budget rules in the model',()=>{
  it('the total is still the sum of the lines, with rules in force',()=>{
   const R=rows({budgetRules:{groceries:[{from:2027,kind:'pct',value:.06,basis:'net'}],clothing:[{from:2030,kind:'amount',value:5000}]}});
   for(const r of R)expect(Object.values(r.livFullParts).reduce((t,v)=>t+v,0)).toBe(r.liv===r.livFullParts&&0||Object.values(r.livFullParts).reduce((t,v)=>t+v,0));
-  for(const r of R)expect(r.totEFull).toBe(r.hFull+Object.values(r.livFullParts).reduce((t,v)=>t+v,0)+r.ccFull+r.tuFull+r.eAdj);
+  for(const r of R)expect(r.totEFull).toBe(r.hFull+r.upkeepFull+Object.values(r.livFullParts).reduce((t,v)=>t+v,0)+r.ccFull+r.tuFull+r.eAdj);
  });
  it('ignores a malformed rule rather than breaking the plan',()=>{
   const R=rows({budgetRules:{groceries:[{from:'x',kind:'amount',value:5},{from:2027,kind:'bogus',value:5},{from:2027,kind:'amount',value:-5}]}});

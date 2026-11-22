@@ -110,7 +110,7 @@
       investmentTax: Math.max(0, (purchase.txS || 0) - (rPurchase.txS || 0)),
       stripeTax: Math.max(0, (purchase.sGainTax || 0) - (rPurchase.sGainTax || 0)),
       stripeSold: Math.max(0, (purchase.sHold || 0) - (rPurchase.sHold || 0)),
-      extraHousing: Math.max(0, housingOf(purchase) - housingOf(rPurchase)),
+      extraHousing: Math.max(0, housingOf(purchase) + (purchase.upkeepFull || 0) - housingOf(rPurchase)),
     } : null;
 
     // Where the gap at the horizon comes from, component by component. It sums to the gap
@@ -153,6 +153,9 @@
         housingFirst: { rent: housingOf(rOwned), buy: housingOf(bOwned) },
         housingTen: { rent: housingOf(yearRow(rentRun.R, tenOn)), buy: housingOf(yearRow(buyRun.R, tenOn)) },
         housingTotal: { rent: sumHousing(rentRun.R), buy: sumHousing(buyRun.R) },
+        upkeepFirst: bOwned?.upkeepFull ?? 0,
+        upkeepTen: yearRow(buyRun.R, tenOn)?.upkeepFull ?? 0,
+        upkeepTotal: buyRun.R.filter(r => r.yr <= horizon).reduce((t, r) => t + (r.upkeepFull || 0), 0),
         lowestLiquid: { rent: { liq: rLow.liq, yr: rLow.yr }, buy: { liq: bLow.liq, yr: bLow.yr } },
         drawYears: { rent: rentRun.drawYears, buy: buyRun.drawYears },
         // The model attaches a suburban move to buying — a car, more insurance and utilities,

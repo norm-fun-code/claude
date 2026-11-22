@@ -23,7 +23,7 @@ describe('the Table in today\'s dollars',()=>{
  it('leaves the first year alone, and keeps the parts adding to the total',()=>{
   expect(mk(true)(R[0]).totEFull).toBe(R[0].totEFull);
   const d=mk(true);
-  for(const r of R){const x=d(r);const sum=x.hFull+Object.values(x.livFullParts).reduce((t,v)=>t+v,0)+x.ccFull+x.tuFull+x.eAdj;expect(Math.abs(sum-x.totEFull),String(r.yr)).toBeLessThanOrEqual(13)}
+  for(const r of R){const x=d(r);const sum=x.hFull+x.upkeepFull+Object.values(x.livFullParts).reduce((t,v)=>t+v,0)+x.ccFull+x.tuFull+x.eAdj;expect(Math.abs(sum-x.totEFull),String(r.yr)).toBeLessThanOrEqual(13)}
  });
  it('has the Nominal / Real toggle on the Table, and the table and breakdown read the scaled rows',()=>{
   expect(html).toContain("if(activeTab==='projection'){\n      chartOpts=opt('inflBtn'");

@@ -113,7 +113,7 @@ describe('the breakdown answers in the same period as the figure it opened from'
     for (const obs of [null, '2026-09-16'])
       for (const r of M.run(plan({ observedOn: obs })).R) {
         const liv = M.LIV_KEYS.reduce((s, k) => s + r.livFullParts[k], 0);
-        expect(r.hFull + liv + r.ccFull + r.tuFull + r.eAdj).toBe(r.totEFull);
+        expect(r.hFull + r.upkeepFull + liv + r.ccFull + r.tuFull + r.eAdj).toBe(r.totEFull);
       }
   });
 

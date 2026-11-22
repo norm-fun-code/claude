@@ -104,7 +104,6 @@ describe('no default is duplicated as a magic number', () => {
     expect(html).toContain('P.k401Start||D.k401Start');
     expect(html).toContain('liquidReserveFloor??D.liquidReserveFloor');
     expect(html).toContain('P.normCashY10??D.normCashY10');
-    expect(html).toContain('(P.maintBase||D.maintBase)');
   });
 
   it('leaves nothing in the served page that names a real figure', () => {

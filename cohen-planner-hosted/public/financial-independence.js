@@ -37,7 +37,7 @@
   // Freeze every consumption line, including income-linked budget rules. Retirement saving
   // and incremental replacement health coverage are explicit separate decisions.
   const base=run(clean).R;
-  return {...clean,fiConfig:c,_fiPrepared:true,_fiExpenses:Object.fromEntries(base.map(r=>[r.yr,{h:r.hFull,liv:r.livFullParts,cc:r.ccFull,tu:r.tuFull,oneoff:r.eAdj}]))};
+  return {...clean,fiConfig:c,_fiPrepared:true,_fiExpenses:Object.fromEntries(base.map(r=>[r.yr,{h:r.hFull,upkeep:r.upkeepFull,liv:r.livFullParts,cc:r.ccFull,tu:r.tuFull,oneoff:r.eAdj}]))};
  }
  function afterTaxStripe(r,p){return Math.max(0,r.sEnd-(Math.max(0,r.sEnd-r.sBasis)*(r.capGainsRate??p.capGainsTaxRate??.35)));}
  function grossPrivate(r,p,c){

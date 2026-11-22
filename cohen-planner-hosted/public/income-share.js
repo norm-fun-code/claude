@@ -43,6 +43,7 @@
     const living = r.livFullParts || r.livParts || {};
     const lines = [
       { key: 'housing', label: 'Housing', tier: 'fixed', value: r.hFull != null ? r.hFull : r.h },
+      { key: 'upkeep', label: 'Home upkeep', tier: 'fixed', value: r.upkeepFull ?? r.upkeep ?? 0 },
       { key: 'childcare', label: 'Childcare', tier: 'fixed', value: r.ccFull != null ? r.ccFull : r.cc },
       { key: 'tuition', label: 'Tuition', tier: 'fixed', value: r.tuFull != null ? r.tuFull : r.tu },
       ...Object.keys(living).map(k => ({ key: k, label: LIVING_LABEL[k] || k, tier: tierOfLiving(k), value: living[k] })),

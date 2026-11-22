@@ -16,7 +16,7 @@ describe('one NYC household budget',()=>{
   for(let i=0;i<a.length;i++){
     expect(b[i].livFullParts).toEqual(a[i].livFullParts);
     expect(b[i].ccFull).toBe(a[i].ccFull);expect(b[i].tuFull).toBe(a[i].tuFull);
-    expect(b[i].totEFull-b[i].hFull).toBe(a[i].totEFull-a[i].hFull);
+    expect(b[i].totEFull-b[i].hFull-b[i].upkeepFull).toBe(a[i].totEFull-a[i].hFull-a[i].upkeepFull);
   }
   expect(a[10].hFull).not.toBe(b[10].hFull);
   expect(M.run(S.attach(S.strip(changed),live)).R).toEqual(b);

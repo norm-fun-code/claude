@@ -58,7 +58,7 @@ describe('when childcare starts', () => {
 
   it('keeps childcare inside the total, so the year still adds up', () => {
     for (const r of M.run(plan({ childcareStartMonths: 7 })).R)
-      expect(r.h + r.liv + r.cc + r.tu + r.eAdj).toBe(r.totE);
+      expect(r.h + r.upkeep + r.liv + r.cc + r.tu + r.eAdj).toBe(r.totE);
   });
 
   it('applies per child, so a second child gets its own leave', () => {

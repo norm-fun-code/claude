@@ -267,7 +267,7 @@ describe('the numbers on screen add up to the numbers on screen', () => {
 
   it('sums every displayed expense component to the displayed total', () => {
     // Ten of this plan's thirty-three years failed this before the fix.
-    for (const r of R) expect(r.h + r.liv + r.cc + r.tu, String(r.yr)).toBe(r.totE);
+    for (const r of R) expect(r.h + r.upkeep + r.liv + r.cc + r.tu, String(r.yr)).toBe(r.totE);
   });
 
   it('sums every displayed asset component to net worth', () => {
@@ -279,7 +279,7 @@ describe('the numbers on screen add up to the numbers on screen', () => {
 
   it('builds the totals that way in the engine, not by rounding a raw sum', () => {
     const src = fs.readFileSync(new URL('../public/model.js', import.meta.url), 'utf8');
-    expect(src).toContain('const totE=Math.round(h)+Math.round(liv)+Math.round(cc)+Math.round(tu)+eAdj;');
+    expect(src).toContain('const totE=h+upkeep+Math.round(liv)+Math.round(cc)+Math.round(tu)+eAdj;');
     expect(src).toContain('const nw=Math.round(liq)+Math.round(stripeEnd)+Math.round(eq)+Math.round(otherAssets)-Math.round(otherDebt);');
     expect(src).not.toContain('const totE=h+liv+cc+tu;');
     expect(src).not.toContain('const totE=Math.round(h+liv+cc+tu);');

@@ -212,8 +212,8 @@
   // shares kept. Those two are not lines: they are what the plan does with what is left.
   const BUCKETS = [
     { key: 'fixed', label: 'Fixed costs',
-      note: 'Housing, childcare, tuition, insurance, utilities & phone, transit, auto, and the essentials: groceries and medical',
-      lines: ['housing', 'childcare', 'tuition', 'insurance', 'utilities', 'transit', 'auto', 'groceries', 'medical'] },
+      note: 'Housing, home upkeep, childcare, tuition, insurance, utilities & phone, transit, auto, and the essentials: groceries and medical',
+      lines: ['housing', 'upkeep', 'childcare', 'tuition', 'insurance', 'utilities', 'transit', 'auto', 'groceries', 'medical'] },
     { key: 'discretionary', label: 'Discretionary',
       note: 'Choices: dining, shopping, clothing, vacations, entertainment, charity, misc',
       lines: ['dining', 'shopping', 'clothing', 'vacations', 'entertainment', 'charity', 'misc'] },
@@ -266,7 +266,7 @@
     const stripe = stripeRet - fromShares, brokerage = toCash - fromCash;
     const k401 = Math.round(Number(P.pretax401k) || 0);
     const liv = r.livFullParts || {};
-    const fixed = (r.hFull || 0) + (r.ccFull || 0) + (r.tuFull || 0)
+    const fixed = (r.hFull || 0) + (r.upkeepFull || 0) + (r.ccFull || 0) + (r.tuFull || 0)
       + BUCKETS[0].lines.filter(k => liv[k] != null).reduce((t, k) => t + liv[k], 0);
     return {
       year, flow, excess, deficit,
@@ -299,6 +299,7 @@
   // quietly omit or invent spending.
   const CATEGORY_RULES = [
     ['housing', /\b(rent|mortgage|hoa|property tax|co-?op|condo fee)\b/],
+    ['upkeep', /home (maintenance|upkeep|repair)|house maintenance/],
     ['childcare', /child ?care|day ?care|nanny|babysit|preschool|after.?school/],
     ['tuition', /tuition|school|education|yeshiva/],
     ['groceries', /grocer|supermarket/],
@@ -416,7 +417,7 @@
     if (!(net > 0)) return {};
     const out = {};
     const liv = r.livFullParts || {};
-    const spend = lines => lines.reduce((t, k) => t + (k === 'housing' ? r.hFull : k === 'childcare' ? r.ccFull : k === 'tuition' ? r.tuFull : (liv[k] || 0)), 0);
+    const spend = lines => lines.reduce((t, k) => t + plannedSpending(r,k), 0);
     const group = key => BUCKETS.find(b => b.key === key).lines;
     const extra = Object.keys(liv).filter(k => bucketOf(k) === 'discretionary' && !group('discretionary').includes(k));
     const fixed = spend(group('fixed')) / net, disc = (spend(group('discretionary')) + spend(extra)) / net;
@@ -440,7 +441,14 @@
     return out;
   }
 
-  const api = { groupChecks, overrides, overrideText, CATEGORY_RULES, lineOfCategory, actuals, variance, BUCKETS, EMERGENCY, emergencyKey, bucketOf, allocation, allocationSeries, emergencySaved, modelPlan, parseInput, edit, describe, funding, phases, headroom, feasible };
+  function plannedSpending(r,k){
+    if(k==='housing')return r.hFull;
+    if(k==='upkeep')return r.upkeepFull??0;
+    if(k==='childcare')return r.ccFull;
+    if(k==='tuition')return r.tuFull;
+    return r.livFullParts?.[k]??0;
+  }
+  const api = { plannedSpending, groupChecks, overrides, overrideText, CATEGORY_RULES, lineOfCategory, actuals, variance, BUCKETS, EMERGENCY, emergencyKey, bucketOf, allocation, allocationSeries, emergencySaved, modelPlan, parseInput, edit, describe, funding, phases, headroom, feasible };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PlannerBudget = api;
 })(typeof window !== 'undefined' ? window : this);

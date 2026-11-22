@@ -42,7 +42,7 @@ describe('the first year models only what is still ahead', () => {
     expect(stub.inc / full.inc).toBeCloseTo(f, 4);
     expect(stub.totE / full.totE).toBeCloseTo(f, 4);
     // …and every reported expense component, so the parts still sum to the total.
-    expect(stub.h + stub.liv + stub.cc + stub.tu).toBeCloseTo(stub.totE, 0);
+    expect(stub.h + stub.upkeep + stub.liv + stub.cc + stub.tu).toBeCloseTo(stub.totE, 0);
     expect(stub.k401).toBeLessThan(full.k401);
     expect(stub.k401).toBeGreaterThan(D.k401Start);
   });
@@ -263,8 +263,8 @@ describe('the full-year cost of a stub year', () => {
     // four components — a total that disagrees with the year beside it by a few hundred
     // dollars is exactly what this table exists to rule out.
     const src = fs.readFileSync(new URL('../public/model.js', import.meta.url), 'utf8');
-    expect(src).toContain('const totEFull=Math.round(hFull)+Math.round(livFull)+Math.round(ccFull)+Math.round(tuFull)+eAdj;');
-    expect(src).toContain('const hFull=h,livFull=liv,ccFull=cc;');
+    expect(src).toContain('const totEFull=hFull+upkeepFull+Math.round(livFull)+Math.round(ccFull)+Math.round(tuFull)+eAdj;');
+    expect(src).toContain('const livFull=liv,ccFull=cc;');
   });
 
   it('is what the annual table shows — every row is a whole calendar year', () => {

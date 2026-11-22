@@ -21,8 +21,8 @@
     entertainment: { per: [500, 2800], noun: 'entertainment' },
     vacations: { per: [2500, 12000], noun: 'vacations' },
   };
-  // Home upkeep, as a share of the home's value each year. 1–2% is the usual rule of thumb.
-  const UPKEEP = [0.01, 0.02];
+  // Planning reserves for a well-maintained 4–5 bedroom home and a higher-cost case.
+  const UPKEEP = [12000, 20000];
   // Starting points, each editable before it is added. Round, because false precision here would
   // be dishonest: a bar mitzvah can cost a tenth or ten times this.
   const DEFAULTS = {
@@ -77,11 +77,11 @@
       add({ id: `home-furnish-${py}`, year: py, kind: 'item', title: 'Furnishing and move-in',
         why: 'Closing costs are already in the plan. Furniture, fixes and the first-year surprises of a house are not.',
         item: { label: 'Furnishing and move-in', category: 'oneoff', from: py, to: py, amount, grow: false }, range: [round1k(price * 0.01), round1k(price * 0.03)] });
-      const upkeepFloor = round1k(price * UPKEEP[0]);
-      if ((Number(P.maintBase) || 0) < price * UPKEEP[0])
+      const upkeepFloor = UPKEEP[0];
+      if ((Number(P.maintBase) || 0) < upkeepFloor)
         add({ id: `home-upkeep-${py}`, year: py, kind: 'param', title: 'Home upkeep looks light',
-          why: `The plan sets aside ${money(P.maintBase || 0)} a year for maintenance. Upkeep on a ${money(price)} home usually runs 1–2% of its value (${money(price * UPKEEP[0])}–${money(price * UPKEEP[1])}).`,
-          param: { key: 'maintBase', value: upkeepFloor, from: Number(P.maintBase) || 0 }, range: [round1k(price * UPKEEP[0]), round1k(price * UPKEEP[1])] });
+          why: `The plan sets aside ${money(P.maintBase || 0)} a year for maintenance. Start with ${money(upkeepFloor)} for a well-maintained 4–5 bedroom home. Check the age of the roof and major systems to size the reserve.`,
+          param: { key: 'maintBase', value: upkeepFloor, from: Number(P.maintBase) || 0 }, range: UPKEEP });
     }
     for (const k of kidsOf(P)) {
       add({ id: `baby-gear-${k.n}-${k.birth}`, year: k.birth, kind: 'item', title: `${kid(k)} arrives`,

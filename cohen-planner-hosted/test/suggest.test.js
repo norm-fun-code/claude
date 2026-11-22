@@ -38,7 +38,7 @@ describe('plan items in the model',()=>{
  });
  it('keeps the total equal to the sum of its parts, and ignores a malformed item',()=>{
   const R=rows({planItems:[{category:'groceries',from:2030,to:2031,amount:3333.3,grow:true},{category:'x',from:'a',to:2,amount:5},null]});
-  for(const r of R)expect(r.totEFull).toBe(r.hFull+Object.values(r.livFullParts).reduce((t,v)=>t+v,0)+r.ccFull+r.tuFull+r.eAdj);
+  for(const r of R)expect(r.totEFull).toBe(r.hFull+r.upkeepFull+Object.values(r.livFullParts).reduce((t,v)=>t+v,0)+r.ccFull+r.tuFull+r.eAdj);
   expect(at(R,2040).totEFull).toBe(at(base,2040).totEFull);
  });
  it('raises the cost of a plan: less headroom with the item than without',()=>{
@@ -51,7 +51,7 @@ describe('plan items in the model',()=>{
 
 describe('suggestions',()=>{
  it('read the plan\'s own events: birth, camp, 13th birthday, the house',()=>{
-  const all=S.events(plan(),2026,40).map(e=>e.id);
+  const all=S.events(plan({maintBase:10000}),2026,40).map(e=>e.id);
   expect(all).toEqual(expect.arrayContaining(['baby-gear-1-2027','camp-1-2027','mitzvah-1-2027','home-furnish-2030','home-upkeep-2030']));
   const e=Object.fromEntries(S.events(plan(),2026,40).map(e=>[e.id,e]));
   expect(e['camp-1-2027'].year).toBe(2032);
@@ -75,10 +75,10 @@ describe('suggestions',()=>{
   expect(ids).toContain('mitzvah-1-2027');
  });
  it('flag light home upkeep, and stop when it is enough',()=>{
-  expect(S.events(plan(),2030).some(e=>e.id==='home-upkeep-2030')).toBe(true);
-  expect(S.events(plan({maintBase:20000}),2030).some(e=>e.id==='home-upkeep-2030')).toBe(false);
-  const e=S.events(plan(),2030).find(e=>e.id==='home-upkeep-2030');
-  expect(e.param).toMatchObject({key:'maintBase',value:20000});
+  expect(S.events(plan({maintBase:10000}),2030).some(e=>e.id==='home-upkeep-2030')).toBe(true);
+  expect(S.events(plan({maintBase:12000}),2030).some(e=>e.id==='home-upkeep-2030')).toBe(false);
+  const e=S.events(plan({maintBase:10000}),2030).find(e=>e.id==='home-upkeep-2030');
+  expect(e.param).toMatchObject({key:'maintBase',value:12000});
  });
  it('checks a line against the household, and is quiet when it is in range',()=>{
   const lean=plan({budgetRules:{groceries:[{from:2026,kind:'amount',value:4000}]}});

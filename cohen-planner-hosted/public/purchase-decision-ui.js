@@ -25,12 +25,12 @@ function mountPurchaseDecision({q,rows},views,controls,hs){
     if(base)h.insertAdjacentHTML('beforeend','<p class="pd-compare">Compared with '+(P.housingMode==='rent'?'your original buy preview':'the saved purchase')+': '+pdSigned(d.margin-base.margin)+' at the reserve low · '+pdSigned((f.available-f.need)-(base.funds.available-base.funds.need))+' in closing headroom.</p>');
   }
   const alts=[['Buy one year later','homePurchaseYear',q.homePurchaseYear+1],['Put 5 points less down','downPctg',Math.max(0,q.downPctg-5)],['Lower price by $100K','homePrice',Math.max(0,q.homePrice-100000)]].filter(([,k,v])=>v!==q[k]&&v>0&&(k!=='homePurchaseYear'||v<=rows.at(-1).yr));
-  const cost=housingMonthlyCost(q).all;
+  const cost=housingMonthlyCost(q);
   const tests=alts.map(([label,k,v])=>{const p={...q,[k]:v},n=score(p,run(p).R);if(!n)return '';
     const pass=n.funds.fundable&&n.margin>=-1&&n.peak?.share<=_afShare;
     return '<button type="button" onclick="rbSet(\''+k+'\','+v+')"><b>'+label+'</b><span>'+pdSigned(n.margin-d.margin)+' at reserve low</span><small>'+(pass?'Clears all three':n.funds.elapsed?'Past closing quarter':!n.funds.fundable?pdMoney(n.funds.shortfall)+' short to close':n.margin<-1?pdMoney(-n.margin)+' below floor':pdShare(n.peak.share)+' peak housing share')+'</small></button>';
   }).join('');
-  controls.insertAdjacentHTML('beforeend','<p class="pd-caption">'+pdMoney(cost)+'/month at purchase · select a change to preview it.</p><div class="pd-tests">'+tests+'</div>');
+  controls.insertAdjacentHTML('beforeend','<p class="pd-caption">'+pdMoney(cost.all)+'/month housing payment · '+pdMoney(cost.maint*12)+'/year home upkeep.</p><div class="pd-tests">'+tests+'</div>');
   const peak=PurchaseDecision.peakImpact(savedRows,rows,saved.homePurchaseYear);
   if(peak){
     const entry=(name,base,value,delta)=>'<div><span>'+name+'</span><strong>'+pdMoney(value)+'</strong><small>'+(delta?'<b data-gain="'+(delta>0)+'">'+pdSigned(delta)+'</b> vs '+pdMoney(base):'No change from '+pdMoney(base))+'</small></div>';
@@ -60,7 +60,7 @@ function drawFamilyTimeline(host,d){
     '<div class="pd-legend"><span>━ Take-home incl. vested stock</span><span style="--sw:#2f604a">Housing</span>'+children.map((c,i)=>'<span style="--sw:'+palette[i%4]+'">Child '+c.child+'</span>').join('')+'<span style="--sw:#ced5c8">Other spending</span></div>'+
     '<div class="pd-scroll"><svg width="'+W+'" viewBox="0 0 '+W+' '+(H+23)+'" role="img" aria-label="Annual spending by category compared with take-home income. Select a year for exact values.">'+bars+'<polyline points="'+line+'" fill="none" stroke="#1e312d" stroke-width="2.6"/>'+all.map((v,i)=>'<g data-year="'+v.yr+'">'+(r===v?'<rect x="'+(i*dx+1)+'" y="1" width="'+(dx-2)+'" height="'+(H-1)+'" fill="none" stroke="#244b36" stroke-dasharray="3 3"/>':'')+((i%5===0||r===v)?'<text x="'+(dx*(i+.5))+'" y="'+(H+16)+'" text-anchor="middle" font-size="10">'+v.yr+'</text>':'')+'<rect x="'+i*dx+'" y="0" width="'+dx+'" height="'+(H+20)+'" fill="transparent"><title>'+v.yr+' · '+pdSigned(v.flowFull)+'</title></rect></g>').join('')+'</svg></div>'+
     '<div class="pd-year"><strong>'+r.yr+' · '+pdMoney(Math.abs(r.flowFull))+(r.flowFull<0?' deficit':' surplus')+'</strong><span>'+pdMoney(r.netTC)+' take-home − '+pdMoney(r.totEFull)+' spending</span></div>'+
-    '<div class="pd-break"><span>Housing <b>'+pdMoney(r.hFull)+'</b></span>'+children.filter(c=>c.care||c.tuition).map(c=>'<span>Child '+c.child+' · '+(c.care?'care':'tuition')+' (age '+c.age+') <b>'+pdMoney(c.care+c.tuition)+'</b></span>').join('')+'<span>Living costs <b>'+pdMoney(r.totEFull-r.hFull-r.ccFull-r.tuFull-r.eAdj)+'</b></span>'+(r.eAdj?'<span>Events & adjustments <b>'+pdMoney(r.eAdj)+'</b></span>':'')+'</div>'+
+    '<div class="pd-break"><span>Housing <b>'+pdMoney(r.hFull)+'</b></span>'+(r.upkeepFull?'<span>Home upkeep <b>'+pdMoney(r.upkeepFull)+'</b></span>':'')+children.filter(c=>c.care||c.tuition).map(c=>'<span>Child '+c.child+' · '+(c.care?'care':'tuition')+' (age '+c.age+') <b>'+pdMoney(c.care+c.tuition)+'</b></span>').join('')+'<span>Living costs <b>'+pdMoney(r.totEFull-r.hFull-(r.upkeepFull??0)-r.ccFull-r.tuFull-r.eAdj)+'</b></span>'+(r.eAdj?'<span>Events & adjustments <b>'+pdMoney(r.eAdj)+'</b></span>':'')+'</div>'+
     (r.eAdj>0?'<p class="pd-caption">Before events & adjustments: '+pdSigned(r.flowFull+r.eAdj)+'.</p>':'');
   const select=yr=>{const scroll=host.querySelector('.pd-scroll').scrollLeft;purchaseFocus=+yr;drawFamilyTimeline(host,d);host.querySelector('.pd-scroll').scrollLeft=scroll;};
   host.querySelector('select').onchange=e=>{select(e.target.value);host.querySelector('select').focus({preventScroll:true});};

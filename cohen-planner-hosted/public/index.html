@@ -515,7 +515,7 @@ const D={
   baseCharity:8500,baseMedical:4500,baseTransit:4000,baseUtilsPhoneNet:5500,
   expenseInflation:.03,postKidVacations:10000,
   homePrice:2000000,downPctg:50,mortgageRate:5.0,homePurchaseYear:2030,
-  propTaxRate:.012,propTaxBase:18000,maintBase:10000,homeAppreciation:.03,
+  propTaxRate:.012,propTaxBase:18000,maintBase:12000,homeAppreciation:.03,
   suburbAutoBoost:3500,suburbInsBoost:1500,suburbUtilBoost:2500,
   investReturn:.06,capGainsTaxRate:.345,costBasisPct:.55,
   k401Start:210000,
@@ -1064,7 +1064,7 @@ function deflK(v,yr){return Math.round(deflate(v,yr)/1000)}
 // A whole projection row in today's purchasing power: every dollar figure scaled by the same factor,
 // rates and counts left alone. The table and its expense breakdown read this when Real $ is on, so the
 // parts still add to the total — they were all scaled by one factor and rounded the same way.
-const _REAL_KEYS=['preTax','bizOverhead','otherInc','normCash','normStock','normG','nancyG','gross','tax','taxInvestment','taxRetirement','taxTotal','netTC','inc','incFull','totE','totEFull','h','hFull','liv','cc','ccFull','tu','tuFull','eAdj','ptax','flow','flowFull','surp','gap','gapFull','incGap','need','sNew','sSold','sRet','sHold','sGainTax','sAppr','sEnd','sold','txS','liq','eq','nw','netWorth','k401'];
+const _REAL_KEYS=['preTax','bizOverhead','otherInc','normCash','normStock','normG','nancyG','gross','tax','taxInvestment','taxRetirement','taxTotal','netTC','inc','incFull','totE','totEFull','h','hFull','upkeep','upkeepFull','liv','cc','ccFull','tu','tuFull','eAdj','ptax','flow','flowFull','surp','gap','gapFull','incGap','need','sNew','sSold','sRet','sHold','sGainTax','sAppr','sEnd','sold','txS','liq','eq','nw','netWorth','k401'];
 function deflateRow(r){
   if(!inflationView)return r;
   const o={...r},f=1/Math.pow(1+(P.expenseInflation??.03),r.yr-(P.planStartYear||2026));
@@ -1093,8 +1093,8 @@ function toggleInflation(){inflationView=!inflationView;render();savePlannerStat
 // ═══ CSV EXPORT ═══
 function exportCSV(){
   const{R}=run(P);
-  const cols=['Year','Norm Cash','Norm Stripe Stock','Norm Total W2','Nancy Gross','Total Gross','Income & Payroll Tax (full year)','Eff Rate %','Modeled Fraction Of Year','Cash Available (modeled)','Cash Available (full year)','Housing','Living','Childcare','Tuition','One-Off Adjustment','Total Expenses (modeled)','Total Expenses (full year)','Net Flow (modeled)','Net Flow (full year)','Cash-Pay-Only Surplus','Cash Gap','Cash Gap (full year)','Income Gap','Total Cash Need','Stripe Vested','Stripe Sold For Cash','Stripe Retained','Stripe Held Shares Sold','Stripe Gains Tax','Stripe Appreciation','Stripe Equity','Portfolio Sold','Tax on Portfolio Sales','Liquid (ex-Stripe)','Home Equity','Net Worth','Stripe % of NW','401k','Investment Sales Tax','Tax on Retirement Distributions','Total Projected Tax'];
-  const rows=R.map(r=>[r.yr,r.normCash,r.normStock,r.normG,r.nancyG,r.gross,r.tax,(r.effRate*100).toFixed(2),r.stubFrac,r.inc,r.incFull,r.h,r.liv,r.cc,r.tu,r.eAdj,r.totE,r.totEFull,r.flow,r.flowFull,r.surp,r.gap,r.gapFull,r.incGap,r.need,r.sNew,r.sSold,r.sRet,r.sHold,r.sGainTax,r.sAppr,r.sEnd,r.sold,r.txS,r.liq,r.eq,r.nw,(r.sPct*100).toFixed(1),r.k401,r.taxInvestment,r.taxRetirement,r.taxTotal]);
+  const cols=['Year','Norm Cash','Norm Stripe Stock','Norm Total W2','Nancy Gross','Total Gross','Income & Payroll Tax (full year)','Eff Rate %','Modeled Fraction Of Year','Cash Available (modeled)','Cash Available (full year)','Housing','Home Upkeep','Living','Childcare','Tuition','One-Off Adjustment','Total Expenses (modeled)','Total Expenses (full year)','Net Flow (modeled)','Net Flow (full year)','Cash-Pay-Only Surplus','Cash Gap','Cash Gap (full year)','Income Gap','Total Cash Need','Stripe Vested','Stripe Sold For Cash','Stripe Retained','Stripe Held Shares Sold','Stripe Gains Tax','Stripe Appreciation','Stripe Equity','Portfolio Sold','Tax on Portfolio Sales','Liquid (ex-Stripe)','Home Equity','Net Worth','Stripe % of NW','401k','Investment Sales Tax','Tax on Retirement Distributions','Total Projected Tax'];
+  const rows=R.map(r=>[r.yr,r.normCash,r.normStock,r.normG,r.nancyG,r.gross,r.tax,(r.effRate*100).toFixed(2),r.stubFrac,r.inc,r.incFull,r.h,r.upkeep,r.liv,r.cc,r.tu,r.eAdj,r.totE,r.totEFull,r.flow,r.flowFull,r.surp,r.gap,r.gapFull,r.incGap,r.need,r.sNew,r.sSold,r.sRet,r.sHold,r.sGainTax,r.sAppr,r.sEnd,r.sold,r.txS,r.liq,r.eq,r.nw,(r.sPct*100).toFixed(1),r.k401,r.taxInvestment,r.taxRetirement,r.taxTotal]);
   const csv=[cols.join(','),...rows.map(r=>r.join(','))].join('\n');
   const blob=new Blob([csv],{type:'text/csv'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);
@@ -1568,7 +1568,9 @@ function buildControls(){
 
   // Home
   const homeBody=housingModeControl()+s('Monthly rent','nycRent',0,20000,100,v=>'$'+v.toLocaleString()+'/mo')+(P.housingMode==='rent'?s('Annual rent inflation','rentInflation',0,.10,.005,v=>(v*100).toFixed(1)+'%')+s('Monthly rent cap','rentCap',0,50000,500,v=>v?'$'+v.toLocaleString()+'/mo':'No cap')+`<p>Rent grows from ${P.planStartYear}. The cap is a maximum monthly rent; no purchase is modeled. Location follows the long-term home selector.</p>`:s('Purchase year','homePurchaseYear',2028,2035,1)+s('Price','homePrice',1000000,3000000,50000,v=>'$'+(v/1e6).toFixed(2)+'M')+s('Down %','downPctg',20,60,5,v=>v+'%')+s('Mortgage rate','mortgageRate',3,8,.25,v=>v+'%')+s('Property tax %','propTaxRate',0.005,0.03,0.0005,v=>(v*100).toFixed(2)+'%'));
-  bodies.home=homeBody+(P.housingMode==='rent'?'':s('Home upkeep','maintBase',0,80000,1000,v=>fmtF(v)+'/yr'));
+  bodies.home=homeBody;
+  bodies.upkeep=s('Home upkeep','maintBase',0,Math.max(80000,P.maintBase),1000,v=>fmtF(v)+'/yr')
+    +'<p class="spend-caption">Annual reserve starting in the purchase year. The model increases it by 2% each year.</p>';
 
   // Returns (cap gains hardcoded for NYC)
   const retBody=s('Portfolio return','investReturn',.03,.10,.005,v=>(v*100).toFixed(1)+'%')+s('Home appreciation','homeAppreciation',.01,.05,.005,v=>(v*100).toFixed(1)+'%')+sLinked('startingLiquid')+sLinked('k401Start')+sLinked('otherDebt')+s('Expense inflation','expenseInflation',.02,.05,.005,v=>(v*100).toFixed(1)+'%')+`<div style="font-size:7.5px;color:var(--t3);margin-top:4px">Cap gains: 34.5% · cost basis: 55% (NYC, hardcoded)</div>`;
@@ -1715,7 +1717,7 @@ function expActualYTD(year){
 // The labels for the twelve lines inside living. LIV_KEYS owns the ORDER; this owns how each
 // one reads. A key with no label here would still render — as its own key — rather than
 // vanishing, because a line silently missing from a breakdown is how a total stops adding up.
-const LIV_LABEL={groceries:'Groceries',dining:'Dining',shopping:'Shopping',vacations:'Vacations',
+const LIV_LABEL={upkeep:'Home upkeep',groceries:'Groceries',dining:'Dining',shopping:'Shopping',vacations:'Vacations',
   clothing:'Clothing',auto:'Auto',insurance:'Insurance',misc:'Misc',entertainment:'Entertainment',charity:'Charity',
   medical:'Medical',transit:'Transit',utilities:'Utilities & phone',emergency:'Emergency fund'};
 function expActualBlock(r){
@@ -1834,7 +1836,8 @@ function expDetailRow(r,span,stub){
   return `<tr class="exp-detail"><td colspan="${span}"><div class="exp-detail-in">
     <div class="exp-basis"><span>Show each as a share of</span><div class="spend-scope" role="group" aria-label="Share of">${basisChip('net','Take-home')}${basisChip('gross','Gross income')}</div></div>
     <div class="exp-parts">
-      ${part('Housing',r.hFull,'Rent, or mortgage + property tax + insurance + maintenance once the home is bought')}
+      ${part('Housing',r.hFull,'Rent, or mortgage + property tax + insurance once the home is bought')}
+      ${r.upkeepFull?part('Home upkeep',r.upkeepFull,'Routine maintenance, repairs and major replacements'):''}
       ${part('Living',livTotal,'Everyday spending — opened out below, including each child\'s share')}
       ${part('Childcare',r.ccFull,'Kid 1 uses the full city rate before location adjustments; kids 2–4 use half. Care runs from the set start age until school.')}
       ${part('Tuition',r.tuFull,r.kiy?`${r.kiy} ${r.kiy===1?'kid':'kids'} in school`:'No child is in school this year')}
@@ -3789,7 +3792,7 @@ function budgetGridHtml(R,yr,allOv,series,mo){
     if(o.type==='item'||o.seg&&o.seg.kind==='model')continue;
     for(let y=o.from;y<=o.to;y++){const k=o.category+'|'+y;if(o.type==='pin'||!mark.has(k))mark.set(k,o.type)}
   }
-  const spendOf=(r,k)=>k==='housing'?r.hFull:k==='childcare'?r.ccFull:k==='tuition'?r.tuFull:((r.livFullParts||{})[k]||0);
+  const spendOf=B.plannedSpending;
   const groupLines=key=>{
     const g=B.BUCKETS.find(x=>x.key===key).lines;
     const extra=key==='discretionary'?[...new Set(R.flatMap(r=>Object.keys(r.livFullParts||{})))].filter(k=>B.bucketOf(k)==='discretionary'&&!g.includes(k)):[];
@@ -3841,7 +3844,7 @@ function budgetRentReset(){
 }
 function budgetRentHtml(yr,row,unitWord,mo){
   const buying=P.housingMode!=='rent';
-  if(buying&&yr>=P.homePurchaseYear)return `<p class="spend-caption">${yr} is after the purchase, so housing here is the mortgage, tax and upkeep. Rent only applies to the years before it.</p>`;
+  if(buying&&yr>=P.homePurchaseYear)return `<p class="spend-caption">${yr} is after the purchase, so housing here is the mortgage, property tax and homeowners insurance. Rent only applies to the years before it.</p>`;
   const per=mo?12:1,steps=Array.isArray(P.rentSteps)?P.rentSteps:[];
   return `<div class="sr"><div class="sh"><span class="sl">Monthly rent in ${yr}</span></div>
     <span class="bd-edit"><input class="bd-input" id="bd_rent" type="text" inputmode="decimal" value="${fmtF(Math.round(row.hFull/12))}" aria-label="Monthly rent in ${yr}" onfocus="this.select()" onchange="budgetRentSet(this.value)" onkeydown="if(event.key==='Enter')this.blur()"><small>/mo</small></span>
@@ -4154,7 +4157,7 @@ function renderBudgetTab(R,P){
 
   // ── Where the year's money goes, and what the excess does ──
   const alloc0=B.allocation(P,R,yr);
-  const spendOf=k=>k==='housing'?row.hFull:k==='childcare'?row.ccFull:k==='tuition'?row.tuFull:(row.livFullParts[k]||0);
+  const spendOf=k=>B.plannedSpending(row,k);
   const groupSpend=key=>{
     const lines=B.BUCKETS.find(x=>x.key===key).lines;
     return lines.reduce((t,k)=>t+spendOf(k),0)+(key==='discretionary'?Object.keys(row.livFullParts).filter(k=>B.bucketOf(k)==='discretionary'&&!lines.includes(k)).reduce((t,k)=>t+row.livFullParts[k],0):0);
@@ -4278,9 +4281,10 @@ function renderBudgetTab(R,P){
   };
   const living=row.livFullParts||{};
   const c=IS.compute(row,'net');
-  const maxLine=Math.max(...Object.values(living),row.hFull,row.ccFull,row.tuFull,1);
+  const maxLine=Math.max(...Object.values(living),row.hFull,row.upkeepFull,row.ccFull,row.tuFull,1);
   const fixedExtra=[
     ['housing','Housing',row.hFull,{}],
+    ...(P.housingMode==='rent'?[]:[['upkeep','Home upkeep',row.upkeepFull,{}]]),
     ['childcare','Childcare',row.ccFull,{}],
     ['tuition','Tuition',row.tuFull,{}],
   ];
@@ -4294,7 +4298,7 @@ function renderBudgetTab(R,P){
     // Bars are scaled to the biggest line IN THIS GROUP, so the differences within it are visible. Scaled to
     // the biggest line on the whole page, Housing flattened every other bar to a sliver.
     const mx=Math.max(1,...ks.map(k=>living[k]),...(key==='fixed'?fixedExtra.map(x=>x[2]):[]));
-    return (key==='fixed'?fixedExtra.filter(x=>x[2]>0||x[0]==='housing').map(x=>lineOf(x[0],x[1],x[2],'model',true,mx)):[]).join('')+ks.map(k=>lineOf(k,LIV_LABEL[k]||k,living[k],(row.livSrc||{})[k]||'model',false,mx)).join('');
+    return (key==='fixed'?fixedExtra.filter(x=>x[2]>0||x[0]==='housing'||(x[0]==='upkeep'&&yr>=P.homePurchaseYear)).map(x=>lineOf(x[0],x[1],x[2],'model',true,mx)):[]).join('')+ks.map(k=>lineOf(k,LIV_LABEL[k]||k,living[k],(row.livSrc||{})[k]||'model',false,mx)).join('');
   };
   const computedRow=(key,label,v,sub)=>`<div class="bd-row" style="--tier:${RM_COLOR[key]}"><div class="cl-top"><span class="cl-name">${label}</span><strong class="bd-fixed">${amt(v)}<small>${unitWord}</small></strong></div><div class="cl-sub"><span>${pct(v)} of ${basisWord}</span><span class="bd-why">${sub}</span></div></div>`;
   const savingRows=()=>{
@@ -4322,7 +4326,7 @@ function renderBudgetTab(R,P){
       +`<p class="spend-caption" style="margin:4px 0 0">Plus <strong style="color:var(--t2)">${fmtF(Math.round(alloc.investing.k401/(mo?12:1)))}${unitWord}</strong> into your 401(k), taken from pay before it counts as take-home.</p>`;
   };
   const groupTotal=key=>key==='saving'?alloc.saving.total:key==='investing'?alloc.investing.total
-    :B.BUCKETS.find(x=>x.key===key).lines.reduce((t,k)=>t+(k==='housing'?row.hFull:k==='childcare'?row.ccFull:k==='tuition'?row.tuFull:(living[k]||0)),0)
+    :B.BUCKETS.find(x=>x.key===key).lines.reduce((t,k)=>t+spendOf(k),0)
       +(key==='discretionary'?Object.keys(living).filter(k=>B.bucketOf(k)==='discretionary'&&!B.BUCKETS.find(x=>x.key==='discretionary').lines.includes(k)).reduce((t,k)=>t+living[k],0):0);
   const bucketParts=B.BUCKETS.map(b=>{
     const spent=groupTotal(b.key),share=den>0?spent/den:0;
@@ -4911,6 +4915,7 @@ const RB_LEVERS=[
   ['downPctg','Down payment',5,100,5,v=>v+'%','home'],
   ['mortgageRate','Mortgage rate',2,9,.125,v=>v+'%','home'],
   ['homePurchaseYear','Purchase year',null,null,1,v=>String(v),'home'],
+  ['maintBase','Home upkeep',0,40000,1000,v=>fmtF(v)+'/yr','home'],
   ['nycRent','Monthly rent today',2000,15000,100,v=>fmtF(v)+'/mo','home'],
   ['sellCost','Cost to sell the home',0,.12,.005,v=>(v*100).toFixed(1).replace(/\.0$/,'')+'%','home'],
 ];
@@ -5050,6 +5055,8 @@ function renderRentBuyTab(R,P,host){
     <table class="rb-table" style="${tbl}"><tbody>
     ${line(`Housing, ${f.ownedYear}`,`${fmt(f.housingFirst.rent)} rent · ${fmt(f.housingFirst.buy)} own`)}
     ${line(`Housing, ${f.tenOn}`,`${fmt(f.housingTen.rent)} rent · ${fmt(f.housingTen.buy)} own`)}
+    ${line(`Home upkeep, ${f.ownedYear}`,fmt(f.upkeepFirst))}
+    ${line(`Home upkeep, ${f.tenOn}`,fmt(f.upkeepTen))}
     ${f.suburbanLiving?line('Suburban living',`+${fmt(f.suburbanLiving)}/yr`,'Car, insurance, utilities — the model moves you out when you buy'):''}
     ${line('Owning cheaper each year from',c.cheaperFrom?String(c.cheaperFrom):'—')}
     </tbody></table></div>`;
@@ -5064,6 +5071,7 @@ function renderRentBuyTab(R,P,host){
     ${row(`Housing, ${f.ownedYear}`,fmt(f.housingFirst.rent),fmt(f.housingFirst.buy))}
     ${row(`Housing, ${f.tenOn}`,fmt(f.housingTen.rent),fmt(f.housingTen.buy))}
     ${row(`Housing, total to ${horizon}`,money(f.housingTotal.rent),money(f.housingTotal.buy))}
+    ${row(`Home upkeep, total to ${horizon}`,'—',money(f.upkeepTotal))}
     ${row('Lowest liquid balance',`${money(f.lowestLiquid.rent.liq)} <span style="color:var(--t3)">${f.lowestLiquid.rent.yr}</span>`,`${money(f.lowestLiquid.buy.liq)} <span style="color:var(--t3)">${f.lowestLiquid.buy.yr}</span>`)}
     ${row('Years selling assets to cover costs',String(f.drawYears.rent||0),String(f.drawYears.buy||0))}
     </tbody></table></div>`;
@@ -5158,9 +5166,9 @@ function housingReadinessHtml(R,P){
   </section>`;
 }
 function mortgagePayoffHtml(R,P){
-  const loan=P.homePrice*(1-P.downPctg/100),rate=P.mortgageRate/100,mr=rate/12,n=360;
-  const mo=loan>0&&mr>0?loan*(mr*(1+mr)**n)/((1+mr)**n-1):0;
-  const ptRate=locationPropertyRate(P,P.homePurchaseYear),tax0=ptRate*P.homePrice/12,maint0=(P.maintBase||D.maintBase)/12,allIn=mo+tax0+maint0;
+  const loan=P.homePrice*(1-P.downPctg/100),rate=P.mortgageRate/100,n=360;
+  const {pi:mo,tax:tax0,insurance,all:payment}=housingMonthlyCost(P);
+  const ptRate=locationPropertyRate(P,P.homePurchaseYear);
   const interest=mo*n-loan,payoff=P.homePurchaseYear+30;
   const hv30=P.homePrice*(1+P.homeAppreciation)**30,tax30=ptRate*hv30/12;
   const rows=[];
@@ -5171,11 +5179,11 @@ function mortgagePayoffHtml(R,P){
   const eq=i=>rows[i],maxEq=Math.max(...rows.map(r=>r.equity),1);
   const tile=(k,v,sub,col)=>`<div class="ps-tile"><span>${k}</span><strong style="${col?`color:${col}`:''}">${v}</strong><small>${sub}</small></div>`;
   return `<details class="polish-fold refine-fold"><summary>Mortgage payoff & amortization</summary><div>
-    <p class="spend-caption" style="margin:0 0 12px">${fmt(loan)} borrowed at ${P.mortgageRate}% for 30 years, paid off in ${payoff}. All-in monthly cost in ${P.homePurchaseYear} is <strong style="color:var(--tx)">${fmtF(Math.round(allIn))}</strong>.</p>
+    <p class="spend-caption" style="margin:0 0 12px">${fmt(loan)} borrowed at ${P.mortgageRate}% for 30 years, paid off in ${payoff}. Monthly housing payment in ${P.homePurchaseYear} is <strong style="color:var(--tx)">${fmtF(Math.round(payment))}</strong>.</p>
     <div class="ps-tiles">${tile('Principal & interest',fmtF(Math.round(mo))+'/mo',`${P.mortgageRate}% · 30 yr`)}
       ${tile('Property tax',fmtF(Math.round(tax0))+'/mo',`${(ptRate*100).toFixed(2)}% · ${fmtF(Math.round(tax30))}/mo by ${payoff}`)}
-      ${tile('Maintenance',fmtF(Math.round(maint0))+'/mo','+2% a year')}
-      ${tile('All-in',fmtF(Math.round(allIn))+'/mo',`${fmtF(Math.round(allIn*12))}/yr`,'var(--accent)')}</div>
+      ${tile('Homeowners insurance',fmtF(Math.round(insurance))+'/mo','+2% a year')}
+      ${tile('Housing payment',fmtF(Math.round(payment))+'/mo',`${fmtF(Math.round(payment*12))}/yr`,'var(--accent)')}</div>
     <div class="ps-tiles" style="margin-top:10px">${tile('Total interest',fmt(interest),`${Math.round(interest/P.homePrice*100)}% of the price`,'var(--r)')}
       ${tile('Equity, year 10',fmt(eq(9).equity),String(eq(9).yr))}${tile('Equity, year 20',fmt(eq(19).equity),String(eq(19).yr))}
       ${tile('Equity, year 30',fmt(eq(29).equity),`home worth ${fmt(eq(29).hv)}`,'var(--g)')}</div>
@@ -5228,7 +5236,7 @@ function renderHousingTab(R,P,host){
 
   // What the CURRENT price actually costs each month
   const cost=price=>housingMonthlyCost(q,price);
-  const cur=cost(q.homePrice),atMax=a.max?cost(a.max):{pi:0,tax:0,maint:0,insurance:0,all:0};
+  const cur=cost(q.homePrice),atMax=a.max?cost(a.max):{pi:0,tax:0,insurance:0,all:0};
 
   let h=`<div style="display:flex;flex-direction:column;gap:14px;padding:2px">`;
 
@@ -5358,18 +5366,16 @@ function renderHousingTab(R,P,host){
       <div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--t3);margin-bottom:9px">Monthly cost at ${money(q.homePrice)}</div>
       ${line('Principal &amp; interest',cur.pi)}
       ${line('Property tax',cur.tax)}
-      ${line('Maintenance',cur.maint)}
       ${line('Homeowners insurance',cur.insurance)}
-      <div style="display:flex;justify-content:space-between;font-size:12.5px;padding:9px 0 0"><strong style="color:var(--tx)">All-in</strong><strong style="font-family:'SF Mono',monospace;color:${over>0?'var(--r)':'var(--g)'}">${fmtF(Math.round(cur.all))}/mo</strong></div>
+      <div style="display:flex;justify-content:space-between;font-size:12.5px;padding:9px 0 0"><strong style="color:var(--tx)">Housing payment</strong><strong style="font-family:'SF Mono',monospace;color:${over>0?'var(--r)':'var(--g)'}">${fmtF(Math.round(cur.all))}/mo</strong></div>
       <div style="font-size:9.5px;color:var(--t3);margin-top:5px">${(cur.all*12/buyRow.netTC*100).toFixed(0)}% of ${py} after-tax income · down payment ${fmt(q.homePrice*q.downPctg/100)}</div>
     </div>
     <div class="glass-card" style="padding:16px 18px">
       <div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--t3);margin-bottom:9px">Monthly cost at ${money(a.max)}</div>
       ${line('Principal &amp; interest',atMax.pi)}
       ${line('Property tax',atMax.tax)}
-      ${line('Maintenance',atMax.maint)}
       ${line('Homeowners insurance',atMax.insurance)}
-      <div style="display:flex;justify-content:space-between;font-size:12.5px;padding:9px 0 0"><strong style="color:var(--tx)">All-in</strong><strong style="font-family:'SF Mono',monospace;color:var(--g)">${fmtF(Math.round(atMax.all))}/mo</strong></div>
+      <div style="display:flex;justify-content:space-between;font-size:12.5px;padding:9px 0 0"><strong style="color:var(--tx)">Housing payment</strong><strong style="font-family:'SF Mono',monospace;color:var(--g)">${fmtF(Math.round(atMax.all))}/mo</strong></div>
       <div style="font-size:9.5px;color:var(--t3);margin-top:5px">${(atMax.all*12/(affordabilityRow?.netTC||buyRow.netTC)*100).toFixed(0)}% of ${py} after-tax income · down payment ${fmt(a.max*q.downPctg/100)}</div>
     </div>
   </div>`;
@@ -6557,9 +6563,9 @@ PER-YEAR INCOME INPUTS (editable via set_param)
 • Nancy W2 (before ${P.nancyRampYear}): ${Array.from({length:Math.max(0,P.nancyRampYear-planSY)},(_,i)=>`${planSY+i} ${fmt(nancyW2Income(P,i))} [nancyW2Y${i}]`).join(' · ')}
 
 EXPENSES (${planSY}${y26.stubFrac<1?`, part year — only the ${Math.round(y26.stubFrac*100)}% after ${String(P.observedOn||'').slice(0,10)}`:''})
-• Housing ${fmt(y26.h)} · Living ${fmt(y26.liv)} · Childcare ${fmt(y26.cc)} · Tuition ${fmt(y26.tu)}${y26.eAdj?` · One-off ${fmt(y26.eAdj)}`:''} = ${fmt(y26.totE)} total. These four (plus any one-off) sum to the total exactly.
+• Housing ${fmt(y26.h)}${y26.upkeep?` · Home upkeep ${fmt(y26.upkeep)}`:''} · Living ${fmt(y26.liv)} · Childcare ${fmt(y26.cc)} · Tuition ${fmt(y26.tu)}${y26.eAdj?` · One-off ${fmt(y26.eAdj)}`:''} = ${fmt(y26.totE)} total. These lines sum to the total exactly.
 • Childcare runs from ${Number(P.childcareStartMonths)||0?`each child's age of ${P.childcareStartMonths} months — leave covers what comes before, so a child's first year is charged ${Math.max(0,12-(Number(P.childcareStartMonths)||0))} months of care`:'birth'} until the year they start yeshiva, at ${fmtF(P.childcareMonthly)}/month for Kid 1 before any Deal adjustment; each later child uses half of that city rate, with no extra Deal discount. [keys: childcareMonthly, childcareStartMonths]
-• Housing is rent, or mortgage + property tax + insurance + maintenance once the home is bought. Living is groceries, dining, shopping, vacations, transit, utilities, charity, medical and misc, including each child's share.
+• Housing is rent, or mortgage + property tax + insurance once the home is bought. Home upkeep covers maintenance and repairs. Living is groceries, dining, shopping, vacations, transit, utilities, charity, medical and misc, including each child's share.
 • For ANY other year's breakdown call get_projection — it returns every year with the same composition. Never say you can see a total but not what is inside it.
 • NAMED CATEGORY CHANGES: you CAN change groceries, dining, shopping, clothing, vacations, auto, insurance, misc, entertainment, charity, medical, transit, or utilities for one named year without affecting later years. Use set_expense_category—never baseMisc/baseGroceries and never expenseAdjY. "Add $20K to 2027 Misc" means increase the model's existing 2027 Misc by $20K; "set 2027 Misc to $20K" means replace it with exactly $20K. The result stays inside that year's Living breakdown, and the normal inflation path resumes the next year. Any earlier chat message claiming this is unsupported is stale and must be corrected.
 • UNCLASSIFIED ONE-OFF COSTS: expenseAdjY0…expenseAdjY10 adjust a SINGLE year (indexed from ${planSY}), signed, not inflated. Use these only when no living category was named—for example a standalone renovation or wedding that should remain visibly separate. ${Array.from({length:11},(_,i)=>P['expenseAdjY'+i]).some(v=>Number(v))?`Currently set: ${Array.from({length:11},(_,i)=>[planSY+i,Number(P['expenseAdjY'+i])||0]).filter(([,v])=>v).map(([y,v])=>`${y} ${fmt(v)}`).join(' · ')}`:''}

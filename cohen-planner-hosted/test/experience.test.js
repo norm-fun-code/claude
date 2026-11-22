@@ -11,10 +11,10 @@ function presentation(){
  return {ctx,call:s=>vm.runInContext(s,ctx)};
 }
 const row=(year,parts,extra={})=>({yr:year,livFullParts:parts,hFull:0,ccFull:0,tuFull:0,...extra});
+const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+const D=vm.runInNewContext('('+html.match(/const D=(\{[\s\S]*?\n\});/)[1]+')');
 describe('focused spending and budget presentation',()=>{
  it('quotes the same purchase-year monthly cost as the projection, including insurance in both locations',()=>{
-  const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
-  const D=vm.runInNewContext('('+html.match(/const D=(\{[\s\S]*?\n\});/)[1]+')');
   for(const mode of ['brooklyn','deal']){
    const plan={...D,housingMode:'buy',homePrice:1500000,homeInsuranceAnnual:8400,homePurchaseYear:2031,locationConfig:{mode,moveYear:2031}};
    const r=Model.run(plan).R.find(x=>x.yr===2031),t=presentation(),el={};
@@ -23,8 +23,22 @@ describe('focused spending and budget presentation',()=>{
    const zeroRate={...plan,mortgageRate:0};
    const q=Model.housingMonthlyCost(zeroRate);expect(q.pi).toBeCloseTo(750000/360);expect(q.insurance).toBe(700);
    const max=Model.comfortAffordablePrice(plan,.28,[r]);expect(Model.housingMonthlyCost(plan,max).annual).toBeCloseTo(r.netTC*.28,5);
-   expect(el.innerHTML).toContain('Monthly carrying cost</span><strong>'+t.ctx.UI.money(r.hFull/12)+'</strong>');
+   expect(el.innerHTML).toContain('Monthly housing payment</span><strong>'+t.ctx.UI.money(r.hFull/12)+'</strong>');
   }
+ });
+ it('keeps home upkeep out of the payment and includes it once in the projection',()=>{
+  const plan={...D,housingMode:'buy',homePurchaseYear:2030,maintBase:12000};
+  const higher={...plan,maintBase:20000};
+  const at=(p,year)=>Model.run(p).R.find(r=>r.yr===year);
+  expect(Model.housingMonthlyCost(plan).all).toBe(Model.housingMonthlyCost(higher).all);
+  expect(at(plan,2029).upkeepFull).toBe(0);
+  const base=at(plan,2030),preview=at(higher,2030);
+  expect(base.upkeepFull).toBe(12000);
+  expect(preview.hFull).toBe(base.hFull);
+  expect(preview.totEFull-base.totEFull).toBe(8000);
+  expect(preview.flowFull-base.flowFull).toBe(-8000);
+  expect(preview.netWorth).toBeLessThan(base.netWorth);
+  expect(at({...plan,housingMode:'rent'},2030).upkeepFull).toBe(0);
  });
  it('distinguishes overspending, underspending and missing actuals without inventing zero actuals',()=>{
   const t=presentation();t.ctx.row=row(2026,{groceries:12000,clothing:6000,medical:1200});
