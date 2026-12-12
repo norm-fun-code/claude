@@ -2,8 +2,8 @@
 let stripeWorkspace='overview';
 // Fields the reader enters in billions and the model stores in dollars.
 const STRIPE_BILLIONS=['referenceValuation','valuationCeiling'];
-function stripeWorkspaceSet(view){if(view==='income'){experienceOpenCompensation();return;}stripeWorkspace=['overview','prices','income','assumptions'].includes(view)?view:'overview';render();}
-function stripeWorkspaceNav(){return `<nav class="sg-nav" aria-label="Stripe workspace">${[['overview','Position'],['prices','Valuation path'],['assumptions','Assumptions']].map(([v,l])=>`<button class="${stripeWorkspace===v?'active':''}" aria-current="${stripeWorkspace===v?'page':'false'}" onclick="stripeWorkspaceSet('${v}')">${l}</button>`).join('')}<button class="sg-comp-shortcut" onclick="experienceOpenCompensation()">Edit compensation ↗</button></nav>`;}
+function stripeWorkspaceSet(view){if(view==='income'){experienceOpenCompensation();return;}stripeWorkspace=['overview','matrix','prices','assumptions'].includes(view)?view:'overview';render();}
+function stripeWorkspaceNav(){return `<nav class="sg-nav" aria-label="Stripe workspace">${[['overview','Position'],['matrix','Valuation matrix'],['prices','Valuation path'],['assumptions','Assumptions']].map(([v,l])=>`<button class="${stripeWorkspace===v?'active':''}" aria-current="${stripeWorkspace===v?'page':'false'}" onclick="stripeWorkspaceSet('${v}')">${l}</button>`).join('')}<button class="sg-comp-shortcut" onclick="experienceOpenCompensation()">Edit compensation ↗</button></nav>`;}
 function normCompensationHtml(){
   const sy=P.planStartYear||2026,ey=Math.min(P.planEndYear||2058,2037);
   return `<section class="sc"><p>${P.optimisticVestShare?'Cash follows Base. Edit the stock face value; the total includes repricing half of stock over eight vest quarters.':'Cash includes salary, bonus and cash awards. Stock is gross compensation at vesting.'}</p><div class="sg-table-wrap"><table><thead><tr><th>Year</th><th title="Salary, bonus and cash awards">Cash compensation</th><th title="Gross stock compensation at vesting">Stock at vesting</th><th>Total</th></tr></thead><tbody>${Array.from({length:ey-sy+1},(_,i)=>{const n=normComp(P,i),face=P.optimisticVestShare?nominalNormComp(P,i):n;return `<tr><th scope="row">${sy+i}</th>${['cash','stock'].map(k=>`<td><input id="sg-comp-${k}-${sy+i}" type="number" min="0" step="any" aria-label="${sy+i} ${k} compensation" value="${Math.round(face[k])}" ${P.optimisticVestShare&&k==='cash'?'readonly':''} onchange="stripeManualSet(${sy+i},'${k}',this.value)"></td>`).join('')}<td id="sg-total-${sy+i}">${fmt(n.cash+n.stock)}</td></tr>`;}).join('')}</tbody></table></div><p class="sg-note">From 2038 onward, cash and stock follow the growth controls below. Earlier saved annual overrides remain stored; entries after 2037 do not drive this forecast.</p></section>`;
@@ -89,10 +89,93 @@ function stripeKeepFocus(fn){
   el.focus();
   try{if(sel&&sel[0]!=null)el.setSelectionRange(sel[0],sel[1])}catch(_){/* number inputs refuse a range in some browsers */}
 }
+let stripeMatrixData, stripeMatrixChoice;
+const stripeMatrixPercent=rate=>Math.round(rate*100)+'%';
+const stripeMatrixShares=new Intl.NumberFormat('en-US',{maximumFractionDigits:1});
+const stripeMatrixPrice=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
+function stripeMatrixSetPrice(input){
+  const price=input.valueAsNumber;
+  if(input.validity.badInput||(input.value!==''&&!(Number.isFinite(price)&&price>0))){
+    showToast('Enter a positive share price.','red');
+    input.value=stripeMatrixData.quotedPrice??'';
+    return;
+  }
+  const c={...StripeGrants.setup(P),...P.stripeGrants};
+  P.stripeGrants={...c,matrixSharePrice:input.value===''?null:{year:stripeMatrixData.quoteYear,price}};
+  savePlannerState();
+  stripeKeepFocus(render);
+}
+function stripeMatrixDetail(cell,priced){
+  const {year,rate,stockIncome,withholding,mayPrice,grossShares,netNewShares,yearEndPrice,yearEndValuation}=cell;
+  const facts=[
+    ['Annual stock income',fmtF(stockIncome)],
+    ...(priced?[
+      ['Implied May price',stripeMatrixPrice.format(mayPrice)],
+      ['Gross new shares',stripeMatrixShares.format(grossShares)],
+      [`Shares added after ${stripeMatrixPercent(withholding)} withholding`,stripeMatrixShares.format(netNewShares)],
+      ['Year-end share price',stripeMatrixPrice.format(yearEndPrice)],
+    ]:[]),
+    ...(yearEndValuation>0?[['Year-end company valuation',fmt(yearEndValuation)]]:[]),
+  ];
+  return `<h3>${year} at ${stripeMatrixPercent(rate)} CAGR</h3><dl>${facts.map(([label,value])=>`<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>`;
+}
+function stripeMatrixSelect(button){
+  const {year,rate}=button.dataset;
+  const cell=stripeMatrixData.years.find(row=>row.year===Number(year))?.cells.find(cell=>cell.rate===Number(rate));
+  if(!cell)return;
+  stripeMatrixChoice=cell;
+  const grid=button.closest('table');
+  grid.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed','false');
+  button.setAttribute('aria-pressed','true');
+  document.getElementById('sg-matrix-detail').innerHTML=stripeMatrixDetail(cell,stripeMatrixData.priced);
+}
+function stripeMatrixHtml(R){
+  const firstYear=Math.max(P.planStartYear||2026,PlannerTime.year()+1);
+  const lastYear=firstYear+9;
+  const rows=R.at(-1)?.yr>=lastYear?R:run({...P,planEndYear:lastYear}).R;
+  const matrix=StripeGrants.valuationMatrix(P,rows,firstYear,stripeVestRemaining(P));
+  stripeMatrixData=matrix;
+  const {priced,quoteYear,quotedPrice,referencePrice,dilution,rates,years}=matrix;
+  const selected=rates.includes(stripeMatrixChoice?.rate)
+    ?years.find(row=>row.year===stripeMatrixChoice.year)?.cells.find(cell=>cell.rate===stripeMatrixChoice.rate)
+    :null;
+  const choice=selected||years.at(-1).cells[2];
+  stripeMatrixChoice=choice;
+  const values=years.flatMap(row=>row.cells.map(cell=>cell.value));
+  const low=Math.min(...values), high=Math.max(...values);
+  const heat=value=>Math.round(5+35*Math.sqrt((value-low)/(high-low||1)))+'%';
+  return `<section class="sc sg-matrix" aria-labelledby="sg-matrix-title">
+    <div class="sg-matrix-head">
+      <div><h3 id="sg-matrix-title">Stripe stock value · ${firstYear}–${lastYear}</h3>
+        <p id="sg-matrix-method" class="sg-note">Year-end value and shares held by annual company valuation growth. New shares use your active plan’s stock income ÷ implied May share price. Includes your starting position and vest withholding. Assumes you hold all shares.</p>
+      </div>
+      <label class="sg-field"><span>February ${quoteYear} share price ($)</span>
+        <input type="number" id="sg-matrix-price" min="0.01" step="any" inputmode="decimal" value="${quotedPrice??''}" placeholder="${referencePrice==null?'Enter share price':referencePrice.toFixed(2)}" onchange="stripeMatrixSetPrice(this)">
+      </label>
+    </div>
+    ${priced?'':'<p class="sg-note sg-matrix-price-note">Add your February reference price to see share counts. Projected dollar values are available now.</p>'}
+    <div class="sg-table-wrap sg-matrix-scroll" tabindex="0" role="region" aria-label="Stripe valuation matrix">
+      <table aria-labelledby="sg-matrix-title" aria-describedby="sg-matrix-method">
+        <thead><tr><th scope="col">Year</th>${rates.map(rate=>`<th scope="col">${stripeMatrixPercent(rate)} CAGR</th>`).join('')}</tr></thead>
+        <tbody>${years.map(({year,cells})=>`<tr><th scope="row">${year}</th>${cells.map(cell=>`<td style="--sg-heat:${heat(cell.value)}">
+          <button type="button" data-year="${year}" data-rate="${cell.rate}" aria-pressed="${cell===choice}" aria-controls="sg-matrix-detail" onclick="stripeMatrixSelect(this)">
+            <strong>${fmt(cell.value)}</strong>${priced?`<small>${stripeMatrixShares.format(cell.shares)} shares</small>`:''}
+          </button></td>`).join('')}</tr>`).join('')}</tbody>
+      </table>
+    </div>
+    <p class="sg-note">Select any cell for its May price and share calculation. Each column uses a constant valuation growth rate${dilution>0?` and applies ${stripeMatrixPercent(dilution)} annual dilution to the share price`:''}.</p>
+    <div class="sg-matrix-detail" id="sg-matrix-detail" aria-live="polite">${stripeMatrixDetail(choice,priced)}</div>
+  </section>`;
+}
 function renderStripeWorkspace(R){
   const sy=P.planStartYear||2026,ey=P.planEndYear||2058,c={...StripeGrants.setup(P),...P.stripeGrants};
   const esc=s=>String(s).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
-  let h=stripeWorkspaceNav()+`<header class="ui-head"><div><span class="ui-eyebrow">STRIPE EQUITY</span><h2>${stripeWorkspace==='income'?'Your compensation. Your assumptions.':stripeWorkspace==='assumptions'?'How Stripe equity is held and sold.':'The valuation behind the plan.'}</h2></div></header>`;
+  let h=stripeWorkspaceNav();
+  if(stripeWorkspace==='matrix'){
+    document.getElementById('chartArea').innerHTML=`<div class="sg-workspace">${h}${stripeMatrixHtml(R)}</div>`;
+    return;
+  }
+  h+=`<header class="ui-head"><div><span class="ui-eyebrow">STRIPE EQUITY</span><h2>${stripeWorkspace==='income'?'Your compensation. Your assumptions.':stripeWorkspace==='assumptions'?'How Stripe equity is held and sold.':'The valuation behind the plan.'}</h2></div></header>`;
   if(stripeWorkspace==='assumptions'){
     // The controls that used to sit in the Inputs panel: starting balance, when it was observed,
     // vest withholding, the return path, and how much of each vest is sold. One definition, here.

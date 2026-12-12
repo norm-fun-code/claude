@@ -39,6 +39,51 @@ describe('simplified Stripe',()=>{
   expect(windows.some(w=>w.kind==='elective')).toBe(false);expect(windows[0].cap).toBe(0);
  });
 });
+
+describe('Stripe valuation matrix',()=>{
+ const rows=Array.from({length:12},(_,i)=>({yr:2026+i,sGross:15000,sVestRate:.25}));
+ function input(){
+  const p=PM.migrateP(plan());
+  return {...p,startingStripeEquity:60000,stripeRetY0:0,stripeRetY1:0};
+ }
+ it('shows ten calendar years and accumulates net shares using each May price',()=>{
+  const p=input(), before=JSON.stringify(p);
+  const m=G.valuationMatrix(p,rows,2027,.25);
+  expect(m.rates).toEqual([.1,.15,.2,.25,.3]);
+  expect(m.years.map(row=>row.year)).toEqual(Array.from({length:10},(_,i)=>2027+i));
+  const first=m.years[0].cells[0];
+  const opening=600+150*.75*.25;
+  expect(first.mayPrice).toBeCloseTo(100*1.1**(1+4/12),8);
+  expect(first.grossShares).toBeCloseTo(15000/first.mayPrice,8);
+  expect(first.shares).toBeCloseTo(opening+first.grossShares*.75,8);
+  expect(first.value).toBeCloseTo(first.shares*100*1.1**(1+11/12),8);
+  const next=m.years[1].cells[0];
+  expect(next.shares).toBeCloseTo(first.shares+next.netNewShares,8);
+  expect(m.years.at(-1).cells[4].grossShares).toBeLessThan(m.years.at(-1).cells[0].grossShares);
+  expect(JSON.stringify(p)).toBe(before);
+ });
+ it('keeps dollar values on a relative price index and shares a real quote across cases',()=>{
+  const p=input();
+  p.stripeGrants={...p.stripeGrants,referenceTender:1.1,priceYear:2027,prices:{2026:{tender:1}}};
+  const unquoted=G.valuationMatrix(p,rows,2027,0);
+  expect(unquoted.priced).toBe(false);
+  p.stripeGrants.matrixSharePrice={year:2026,price:100};
+  const q=G.withFacts(G.stripFacts(p),p.stripeGrants);
+  const quoted=G.valuationMatrix(q,rows,2027,0);
+  expect(quoted.priced).toBe(true);
+  expect(quoted.referencePrice).toBe(100);
+  expect(quoted.years[0].cells[0].value).toBeCloseTo(unquoted.years[0].cells[0].value,8);
+  expect(quoted.years[0].cells[0].shares*100).toBeCloseTo(unquoted.years[0].cells[0].shares,8);
+ });
+ it('applies dilution to share price and keeps fixed CAGR through future overrides',()=>{
+  const p=input();
+  p.stripeGrants={...p.stripeGrants,dilutionRate:.05,valuationCeiling:160e9,prices:{2027:{tender:999,grant:999,valuation:999e9}}};
+  const cell=G.valuationMatrix(p,rows,2027,0).years[0].cells[2];
+  expect(cell.yearEndValuation).toBeCloseTo(160e9*1.2**(1+11/12),3);
+  expect(cell.mayPrice).toBeCloseTo(100*(1.2/1.05)**(1+4/12),8);
+ });
+});
+
 function workspace(){
  const elements={chartArea:{innerHTML:''}},messages=[],p=PM.migrateP(plan());
  const ctx={P:p,activeTab:'stripe',_collapsedSections:new Set(['norm']),setTab(tab){ctx.activeTab=tab;elements.chartArea.innerHTML=vm.runInContext('normCompensationHtml()',ctx)},StripeGrants:G,normComp:M.normComp,structuredClone,scenarios:[{name:'Conservative',params:{...p,stripeRetY0:.1}}],scenarioPlan:p=>p,fmt:n=>'$'+Math.round(n),document:{getElementById:id=>elements[id]},markDirty(){},buildControls(){},embedControls:()=>'',savePlannerState(){},showToast:m=>messages.push(m)};

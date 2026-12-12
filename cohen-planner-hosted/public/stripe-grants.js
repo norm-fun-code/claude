@@ -79,6 +79,63 @@
     }
     return out;
   }
+
+  const matrixRates=[.10,.15,.20,.25,.30];
+  function valuationMatrix(p,rows,firstYear,openingVestFraction){
+    const sy=p.planStartYear||2026;
+    const c={...setup(p),...p.stripeGrants};
+    const anchorYear=Math.max(sy,firstYear-1);
+    const quoted=c.matrixSharePrice;
+    const quoteYear=Number.isInteger(quoted?.year)&&quoted.year>=2000&&quoted.year<=2100?quoted.year:sy;
+    const historicalPrices=Object.fromEntries(Object.entries(c.prices||{}).filter(([year])=>Number(year)<=anchorYear));
+    const history=pricePath({...p,stripeGrants:{...c,prices:historicalPrices}},Math.min(sy,quoteYear),Math.max(anchorYear+1,quoteYear));
+    const quotedPrice=positiveMatrixPrice(quoted?.price);
+    // Older manual plans used $1 for a relative price index. A rolled-forward index
+    // can have a higher value while retaining that $1 mark in its price history.
+    const relativeTender=Number(c.referenceTender)===1||Object.values(c.prices||{}).some(row=>Number(row?.tender)===1);
+    const existingPrice=positiveMatrixPrice(c.prices?.[c.priceYear]?.tender)||positiveMatrixPrice(c.referenceTender);
+    const priced=Boolean(quotedPrice||(!relativeTender&&existingPrice));
+    const scale=quotedPrice?quotedPrice/history[quoteYear].tender:1;
+    const anchor=history[anchorYear];
+    const dilution=Math.max(0,finite(c.dilutionRate));
+
+    function vest(row,mayPrice){
+      const stockIncome=Math.max(0,finite(row.sGross));
+      const grossShares=stockIncome/mayPrice;
+      const withholding=Math.min(1,Math.max(0,finite(row.sVestRate)));
+      const vestFraction=row.yr===sy?openingVestFraction:1;
+      return {stockIncome,grossShares,withholding,netNewShares:grossShares*(1-withholding)*vestFraction};
+    }
+    let openingShares=Math.max(0,finite(p.startingStripeEquity))/(history[sy].tender*scale);
+    for(const row of rows.filter(row=>row.yr<firstYear)){
+      const {yr}=row;
+      const feb=history[yr].tender;
+      const may=priced&&positiveMatrixPrice(c.prices?.[yr]?.grant)
+        ?history[yr].grant
+        :feb*(history[yr+1].tender/feb)**(4/12);
+      openingShares+=vest(row,may*scale).netNewShares;
+    }
+    const years=rows.filter(row=>row.yr>=firstYear&&row.yr<firstYear+10);
+    const paths=matrixRates.map(rate=>{
+      const shareGrowth=(1+rate)/(1+dilution);
+      let shares=openingShares;
+      return years.map(row=>{
+        const elapsed=row.yr-anchorYear;
+        const mayPrice=anchor.tender*scale*shareGrowth**(elapsed+4/12);
+        const yearEndPrice=anchor.tender*scale*shareGrowth**(elapsed+11/12);
+        const yearEndValuation=anchor.valuation>0?anchor.valuation*(1+rate)**(elapsed+11/12):null;
+        const received=vest(row,mayPrice);
+        shares+=received.netNewShares;
+        return {year:row.yr,rate,...received,mayPrice,yearEndPrice,yearEndValuation,shares,value:shares*yearEndPrice};
+      });
+    });
+    return {priced,quoteYear,quotedPrice,referencePrice:priced?history[quoteYear].tender*scale:null,
+      dilution,rates:matrixRates,years:years.map((row,i)=>({year:row.yr,cells:paths.map(path=>path[i])}))};
+  }
+  function positiveMatrixPrice(value){
+    const price=Number(value);
+    return Number.isFinite(price)&&price>0?price:null;
+  }
   function validate(p){
     const c=p.stripeGrants, errors=[];
     if(!c)return ['Set up the grant model first.'];
@@ -170,7 +227,7 @@
   // `enabled` is a fact in this sense too: whether you model grants at all is how the plan is
   // built, not one of the futures a case is asking about. It follows the live plan.
   const FACT_KEYS=['version','enabled','throughYear','priceYear','referenceTender','reference409a',
-    'referenceValuation','prices','actualGrants'];
+    'referenceValuation','prices','actualGrants','matrixSharePrice'];
   const clone=v=>v&&typeof v==='object'?JSON.parse(JSON.stringify(v)):v;
 
   function stripFacts(params){
@@ -197,7 +254,7 @@
     return out;
   }
 
-  const api={active,throughYear,usesGrants,manualComp,manualYear,prefillManual,setup,award,returnFor,pricePath,validate,compile,dates,
+  const api={active,throughYear,usesGrants,manualComp,manualYear,prefillManual,setup,award,returnFor,pricePath,valuationMatrix,validate,compile,dates,
     FACT_KEYS,stripFacts,withFacts};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.StripeGrants=api;
 })(typeof window!=='undefined'?window:this);
