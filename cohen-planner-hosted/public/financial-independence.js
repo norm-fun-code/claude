@@ -54,7 +54,7 @@
   const basis=r.fiPrivateUnlocked?r.fiPrivateBasis:Math.max(0,p.otherAssets||0)*c.privateLiquidityPct*c.privateBasisPct;
   return Math.max(0,gross-Math.max(0,gross-basis)*(r.capGainsRate??p.capGainsTaxRate??.35));
  }
- function accessible(r,p,c){return investments(r,p,c,false)+(r.yr-c.normBirthYear>=60?(r.k401||0):0)-Math.abs(p.otherDebt||0);}
+ function accessible(r,p,c){return investments(r,p,c,false)-(r.stripeSalesBlocked?Math.max(0,r.sEnd||0):0)+(r.yr-c.normBirthYear>=60?(r.k401||0):0)-Math.abs(p.otherDebt||0);}
  function summary(result,p,c){
   const R=result.R.filter(r=>r.yr>=c.transitionYear),opening=result.R.find(r=>r.yr===c.transitionYear-1);
   const stats=R.map((r,i)=>{const prev=i?R[i-1]:opening;
@@ -62,16 +62,25 @@
    const withdrawal=Math.max(0,r.fiFundingNeed||0)+Number(r.txS||0)+Number(r.sGainTax||0)+Number(r.fiRetTax||0)+Number(r.fiSSGainTax||0)+Number(r.fiPrivateGainTax||0);
    return {yr:r.yr,available,withdrawal,rate:withdrawal>0?(available>0?withdrawal/available:Infinity):0};});
   const fail=result.R.find(r=>r.liq<0||!Number.isFinite(r.netWorth));
-  const breach=R.find(r=>r.liq+1<c.reserve*(1+(p.expenseInflation||0))**(r.yr-(p.planStartYear||2026)));
-  const excess=stats.find(r=>r.rate>c.maxWithdrawal);
-  const status=fail?'Unsustainable':breach||excess?'Borderline':'Sustainable under assumptions';
-  const low=R.reduce((a,b)=>accessible(b,p,c)<accessible(a,p,c)?b:a,R[0]);
+  const observed=R.filter(r=>!fail||r.yr<=fail.yr);
+  const fundedStats=stats.filter(r=>!fail||r.yr<fail.yr);
+  const peak=fundedStats.reduce((best,x)=>x.rate>(best?.rate??0)?x:best,null);
+  const high=fundedStats.filter(x=>x.rate>c.maxWithdrawal);
+  let longest=0,streak=0;
+  for(const x of fundedStats){
+   streak=x.rate>c.maxWithdrawal?streak+1:0;
+   longest=Math.max(longest,streak);
+  }
+  const breach=observed.find(r=>r.liq+1<c.reserve*(1+(p.expenseInflation||0))**(r.yr-(p.planStartYear||2026)));
+  const excess=high[0];
+  const status=fail?'Unsustainable':'Sustainable under assumptions';
+  const low=observed.reduce((a,b)=>accessible(b,p,c)<accessible(a,p,c)?b:a,R[0]);
   const deflate=r=>(1+(p.expenseInflation||0))**(r.yr-(p.planStartYear||2026));
-  const realLow=R.reduce((a,b)=>accessible(b,p,c)/deflate(b)<accessible(a,p,c)/deflate(a)?b:a,R[0]);
+  const realLow=observed.reduce((a,b)=>accessible(b,p,c)/deflate(b)<accessible(a,p,c)/deflate(a)?b:a,R[0]);
   const portfolio=r=>investments(r,p,c);
-  const portfolioLow=R.reduce((a,b)=>portfolio(b)<portfolio(a)?b:a,R[0]);
-  const portfolioRealLow=R.reduce((a,b)=>portfolio(b)/deflate(b)<portfolio(a)/deflate(a)?b:a,R[0]);
-  return {minReal:accessible(realLow,p,c)/deflate(realLow),minRealYear:realLow.yr,portfolioMin:portfolio(portfolioLow),portfolioMinYear:portfolioLow.yr,portfolioMinReal:portfolio(portfolioRealLow)/deflate(portfolioRealLow),portfolioMinRealYear:portfolioRealLow.yr,status,failYear:fail?.yr??null,reserveYear:breach?.yr??null,rateYear:excess?.yr??null,peakRate:Math.max(0,...stats.filter(r=>Number.isFinite(r.rate)).map(r=>r.rate)),stats,
+  const portfolioLow=observed.reduce((a,b)=>portfolio(b)<portfolio(a)?b:a,R[0]);
+  const portfolioRealLow=observed.reduce((a,b)=>portfolio(b)/deflate(b)<portfolio(a)/deflate(a)?b:a,R[0]);
+  return {minReal:accessible(realLow,p,c)/deflate(realLow),minRealYear:realLow.yr,portfolioMin:portfolio(portfolioLow),portfolioMinYear:portfolioLow.yr,portfolioMinReal:portfolio(portfolioRealLow)/deflate(portfolioRealLow),portfolioMinRealYear:portfolioRealLow.yr,status,failYear:fail?.yr??null,reserveYear:breach?.yr??null,rateYear:excess?.yr??null,peakRate:peak?.rate??0,peakYear:peak?.yr??null,highYears:high.length,longest,stats,
    opening,transition:R[0],min:accessible(low,p,c),minYear:low.yr,final:R.at(-1),drawYears:stats.filter(r=>r.withdrawal>0).length,
    milestones:[60,65,70,75,80,85,90].map(age=>({age,row:result.R.find(r=>r.yr===c.normBirthYear+age)}))};
  }
@@ -96,18 +105,13 @@
   };
   const ssComparisons=[0,.75,1].map(level=>{
    const t=level===c.ssLevel?{result,...s}:solve({ssLevel:level});
-   let additionalCapital=null,fundingCapital=null;
-   if(scan){
-    const passes=capital=>solve({ssLevel:level},capital).status==='Sustainable under assumptions';
-    if(t.status==='Sustainable under assumptions')additionalCapital=0;
-    else{let lo=0,hi=1e8;if(passes(hi)){for(let i=0;i<18;i++){const mid=(lo+hi)/2;if(passes(mid))hi=mid;else lo=mid;}additionalCapital=Math.ceil(hi/1000)*1000;}}
-   }
+   let fundingCapital=null;
    if(scan){
     const passes=capital=>solve({ssLevel:level},capital).failYear===null;
     if(!t.failYear)fundingCapital=0;
     else{let lo=0,hi=1e8;if(passes(hi)){for(let i=0;i<18;i++){const mid=(lo+hi)/2;if(passes(mid))hi=mid;else lo=mid;}fundingCapital=Math.ceil(hi/1000)*1000;}}
    }
-   return {level,...t,...search(level),additionalCapital,fundingCapital};
+   return {level,...t,...search(level),additionalCapital:fundingCapital,fundingCapital};
   });
   const selected=ssComparisons.find(x=>x.level===c.ssLevel),{candidates,earliest,solvent}=selected;
   const stressResults=stresses?['base','downturn','earnings25','earnings50','early','combined'].map(stress=>({stress,...solve({stress})})):[];
@@ -117,17 +121,14 @@
    const passes=income=>{const q={...plan,fiConfig:{...c,normIncome:income}};return summary(M.run(q),q,q.fiConfig).status==='Sustainable under assumptions';};
    if(passes(hi)){for(let i=0;i<18;i++){const mid=(lo+hi)/2;if(passes(mid))hi=mid;else lo=mid;}requiredNorm=Math.ceil(hi/1000)*1000;}
   }
-  let requiredLateIncome=null,fundingLateIncome=null;
-  if(scan&&s.status!=='Sustainable under assumptions'){
-   const passes=income=>solve({normLateIncome:income,normLateStart:65,normLateEnd:75}).status==='Sustainable under assumptions';
-   let lo=0,hi=1e6;if(passes(hi)){for(let i=0;i<16;i++){const mid=(lo+hi)/2;if(passes(mid))hi=mid;else lo=mid;}requiredLateIncome=Math.ceil(hi/1000)*1000;}
-  }
+  let fundingLateIncome=null;
   if(scan){
    const passes=income=>solve({normLateIncome:income,normLateStart:65,normLateEnd:75}).failYear===null;
    if(!s.failYear)fundingLateIncome=0;
    else{let lo=0,hi=1e6;if(passes(hi)){for(let i=0;i<16;i++){const mid=(lo+hi)/2;if(passes(mid))hi=mid;else lo=mid;}fundingLateIncome=Math.ceil(hi/1000)*1000;}}
   }
-  return {c,plan,original,result,...s,returnPaths,candidates,earliest,solvent,requiredNorm,requiredLateIncome,fundingLateIncome,stressResults,ssComparisons};
+  const downturn=c.stress==='downturn'?s:stressResults.find(x=>x.stress==='downturn')||solve({stress:'downturn'});
+  return {downturnFailYear:downturn.failYear,c,plan,original,result,...s,returnPaths,candidates,earliest,solvent,requiredNorm,requiredLateIncome:fundingLateIncome,fundingLateIncome,stressResults,ssComparisons};
  }
  const api={config,horizon,prepare,accessible,investments,grossPrivate,afterTaxStripe,afterTaxPrivate,summary,analyze};
  if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.PlannerFI=api;

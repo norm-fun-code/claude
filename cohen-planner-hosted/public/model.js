@@ -1522,7 +1522,7 @@ function runMonteCarlo(p,trials=600,mode='lognormal'){
     exRetPaths.push(R.map(r=>r.nw));
     finalNW.push(R[R.length-1].netWorth);
     const minLiq=Math.min(...R.map(r=>r.liq));floorLiq.push(minLiq);
-    if(minLiq<0)ruin++;
+    if(minLiq<0||R.some(r=>!Number.isFinite(r.netWorth)))ruin++;
     // Sequence-of-returns risk: probability the liquid pool can't cover the down
     // payment in the purchase year (measured at the prior year-end, before the outflow).
     if(dpIdx>=1&&dpIdx<R.length&&R[dpIdx-1].liq<dpNeed)dpFail++;

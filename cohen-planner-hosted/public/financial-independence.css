@@ -7,7 +7,7 @@
 @media(max-width:760px){.fi-ss-comparison{padding:19px 14px}.fi-ss-grid{grid-template-columns:1fr}.fi-ss-grid article{display:grid;grid-template-columns:1fr auto;column-gap:16px;padding:16px}.fi-ss-grid article[data-selected=true]{padding:15px}.fi-ss-grid article>strong{grid-column:2;grid-row:1/3;font-size:31px;margin:0;align-self:center}.fi-ss-grid article>small{grid-column:1}.fi-ss-grid dl{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:0 15px;margin-top:10px}.fi-ss-grid dl>div{display:block}.fi-ss-grid dd{text-align:left;margin-top:3px;font-size:12px}.fi-ss-options{gap:5px}.fi-ss-options button{flex:1;font-size:10px;padding:9px 6px}.fi-ss-impact{display:grid;gap:12px}.fi-cash{grid-template-columns:repeat(2,minmax(0,1fr))}.fi-ss-comparison .fi-year-head{align-items:flex-start}.fi-ss-comparison .fi-year-head .fi-toggle{white-space:nowrap;font-size:10px;padding:9px}}
 
 /* Financial independence: decision-first surface. Detailed controls remain available on demand. */
-.fi-panel.fi-simple:not(.fi-show-advanced) > :is(.fi-answer,.fi-ss-comparison,.fi-controls,.fi-context,.fi-chart-head,.fi-chart-caption,.fi-section,.fi-save,details){display:none}
+.fi-panel.fi-simple:not(.fi-show-advanced) > :is(.fi-answer,.fi-ss-comparison,.fi-controls,.fi-context,.fi-chart-head,.fi-chart-caption,.fi-section,.fi-save,details:not(.fi-safety-details)){display:none}
 .fi-panel.fi-show-advanced .fi-trajectory-heading{display:none}
 .fi-decision{margin:24px 0 18px;padding:clamp(20px,3vw,30px);background:linear-gradient(140deg,#f6f7ed 0%,#e6eddd 100%);border:1px solid #bfccb4;border-radius:22px;color:#274432;box-shadow:0 10px 30px rgba(37,65,46,.05)}
 .fi-decision[data-tone=watch]{border-left:5px solid #a17c36}
@@ -126,4 +126,23 @@
  #fiRoot .fi-rates b::before{width:6px;height:6px;margin-right:4px}
  #fiRoot .fi-simple-inputs label{display:flex;flex-direction:column;justify-content:flex-end}
  #fiRoot .fi-path{height:185px}
+}
+#fiRoot .fi-confidence{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-top:14px;color:var(--pine);font-size:14px}
+#fiRoot .fi-confidence details{flex-shrink:0;max-width:45%;font-size:12px}
+#fiRoot .fi-confidence details[open]{max-width:100%}
+#fiRoot .fi-confidence:has(details[open]){display:block}
+#fiRoot .fi-confidence summary{cursor:pointer;padding:6px 0}
+#fiConfidence{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:5px;font-size:13px}
+#fiConfidence strong{font-size:17px}
+#fiConfidence progress{accent-color:var(--pine);max-width:140px}
+#fiConfidence button{padding:7px 11px;border:1px solid var(--bd2);border-radius:8px;background:var(--s2);color:var(--pine);font:600 13px var(--body);cursor:pointer}
+#fiRoot .fi-insights{display:grid;grid-template-columns:repeat(3,1fr);padding:15px 0;border-block:1px solid var(--bd);margin-top:14px;gap:12px;font-size:12px;color:var(--t2)}
+#fiRoot .fi-insights b{display:block;font:600 17px var(--body);color:var(--pine);margin:5px 0}
+#fiRoot .fi-insights small{font-size:12px;line-height:1.4}
+#fiRoot .fi-guardrail-button[data-pass=false]:is([aria-controls=fi-help-reserve],[aria-controls=fi-help-withdrawal]){background:#fff4de;color:#75440d;border-color:#d9bd8f}
+@media(max-width:640px){
+ #fiRoot .fi-insights{grid-template-columns:1fr}
+ #fiRoot .fi-insights>div{display:grid;grid-template-columns:auto 1fr;align-items:center}
+ #fiRoot .fi-insights b{text-align:right;margin:0;font-size:16px}
+ #fiRoot .fi-insights small{grid-column:1/-1}
 }

@@ -116,7 +116,7 @@ describe('Social Security and later earnings use the shared financial engine',()
  });
  it('computes minimum real and nominal balances separately and Monte Carlo reconciles when volatility is zero',()=>{
   const a=analyze({}, {...p,mcVol:0});
-  const expected=Math.min(...a.result.R.filter(r=>r.yr>=2034).map(r=>F.accessible(r,p,a.c)/(1+p.expenseInflation)**(r.yr-p.planStartYear)));
+  const expected=Math.min(...a.result.R.filter(r=>r.yr>=2034&&(!a.failYear||r.yr<=a.failYear)).map(r=>F.accessible(r,p,a.c)/(1+p.expenseInflation)**(r.yr-p.planStartYear)));
   expect(a.minReal).toBeCloseTo(expected,5);
   const mc=M.runMonteCarlo(a.plan,2,'lognormal');
   for(let i=0;i<a.result.R.length;i++)expect(mc.band.p50[i]).toBeCloseTo(a.result.R[i].netWorth,0);

@@ -66,6 +66,15 @@ describe('Financial Independence overlay uses the shared engine',()=>{
   expect(F.afterTaxStripe(row,q)).toBe(170000);expect(F.afterTaxPrivate(row,q,c)).toBe(232500);
   expect(JSON.stringify(result)).toBe(before);
  });
+ it('allows repeated high draws and reserve dips, but stops at an unfunded year even if balances subsequently recover',()=>{
+  const c=F.config(p,{reserve:500000,maxWithdrawal:.04});
+  const rows=[0,9000,7000,1000,6000].map((fiFundingNeed,i)=>({yr:2033+i,liq:100000,netWorth:100000,sEnd:0,fiFundingNeed}));
+  const q={...p,otherDebt:0};
+  const s=F.summary({R:rows},q,c);
+  expect(s).toMatchObject({status:'Sustainable under assumptions',reserveYear:2034,rateYear:2034,peakYear:2034,highYears:3,longest:2});
+  rows[2].liq=-1;
+  expect(F.summary({R:rows},q,c)).toMatchObject({status:'Unsustainable',failYear:2035,highYears:1});
+ });
  it('does not spend retirement accounts before 60, applies ordinary tax and RMDs without phantom assets',()=>{
   const a=analyze({normIncome:0,nancyIncome:0,reserve:0},{...p,startingLiquid:2500000,startingStripeEquity:0,k401Start:10000000});
   for(const r of a.result.R.filter(r=>r.yr<2053))expect(r.fiRetDraw).toBe(0);
@@ -127,7 +136,7 @@ describe('Financial Independence presentation and save isolation',()=>{
   expect(t.host.innerHTML).toContain('Save this scenario');
   expect(t.host.innerHTML).toContain('Social Security estimates are provisional');
   const a=t.call('fiGetAnalysis()');
-  if(a.status==='Borderline')expect(t.host.innerHTML).toContain('funds your lifetime, with a caveat');
+  expect(t.host.innerHTML).toContain('Market confidence');
   if(a.failYear)expect(t.host.innerHTML).toContain('First unfunded year');
   expect(t.call('fiAdvanced')).toBe(false);
   t.call('fiToggleAdvanced()');expect(t.call('fiAdvanced')).toBe(true);
@@ -150,7 +159,7 @@ describe('Financial Independence presentation and save isolation',()=>{
   const a=analyze({normIncome:200000},q);expect(a.original).toEqual(M.run(q));expect(a.result.R.find(r=>r.yr===2034).normCash).toBe(200000);expect(q.fiConfig.normIncome).toBe(150000);
  });
  it('numeric input events recalculate after a short debounce without modifying the base case',()=>{
-  vi.useFakeTimers();try{const t=ui(),before=JSON.stringify(t.ctx.P);t.call("fiQueueEdit('transitionYear',2036)");vi.advanceTimersByTime(350);expect(t.host.innerHTML).toContain('2036 needs more cushion.');expect(JSON.stringify(t.ctx.P)).toBe(before);}finally{vi.useRealTimers();}
+  vi.useFakeTimers();try{const t=ui(),before=JSON.stringify(t.ctx.P);t.call("fiQueueEdit('transitionYear',2036)");vi.advanceTimersByTime(350);expect(t.call('fiGetAnalysis().c.transitionYear')).toBe(2036);expect(t.host.innerHTML).toContain('Exit in 2036');expect(JSON.stringify(t.ctx.P)).toBe(before);}finally{vi.useRealTimers();}
  });
  it('keeps benefit settings, earnings records and later work in the What-If and saved copy only',async()=>{
   const t=ui(),before=JSON.stringify(t.ctx.P);
