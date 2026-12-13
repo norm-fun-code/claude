@@ -105,19 +105,27 @@ function stripeMatrixSetPrice(input){
   savePlannerState();
   stripeKeepFocus(render);
 }
+const stripeMatrixWholeShares=new Intl.NumberFormat('en-US',{maximumFractionDigits:0});
+function stripeMatrixBillions(value){
+  return '$'+Math.round(value/1e9).toLocaleString('en-US')+'B';
+}
 function stripeMatrixDetail(cell,priced){
   const {year,rate,stockIncome,withholding,mayPrice,grossShares,netNewShares,yearEndPrice,yearEndValuation}=cell;
-  const facts=[
-    ['Annual stock income',fmtF(stockIncome)],
-    ...(priced?[
+  const facts=[['Stock income',fmtF(stockIncome)]];
+  if(priced){
+    facts.push(
       ['Implied May price',stripeMatrixPrice.format(mayPrice)],
       ['Gross new shares',stripeMatrixShares.format(grossShares)],
-      [`Shares added after ${stripeMatrixPercent(withholding)} withholding`,stripeMatrixShares.format(netNewShares)],
+      [`Net added (${stripeMatrixPercent(withholding)} withheld)`,stripeMatrixShares.format(netNewShares)],
       ['Year-end share price',stripeMatrixPrice.format(yearEndPrice)],
-    ]:[]),
-    ...(yearEndValuation>0?[['Year-end company valuation',fmt(yearEndValuation)]]:[]),
-  ];
-  return `<h3>${year} at ${stripeMatrixPercent(rate)} CAGR</h3><dl>${facts.map(([label,value])=>`<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>`;
+      ['Shares held',stripeMatrixShares.format(cell.shares)]
+    );
+  }
+  return `<div class="sg-matrix-selection">
+      <h3>${year} · ${stripeMatrixPercent(rate)} CAGR</h3>
+      <span><strong>${fmtF(cell.value)}</strong> at a ${stripeMatrixBillions(yearEndValuation)} valuation</span>
+    </div>
+    <dl>${facts.map(([label,value])=>`<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>`;
 }
 function stripeMatrixSelect(button){
   const {year,rate}=button.dataset;
@@ -135,36 +143,55 @@ function stripeMatrixHtml(R){
   const rows=R.at(-1)?.yr>=lastYear?R:run({...P,planEndYear:lastYear}).R;
   const matrix=StripeGrants.valuationMatrix(P,rows,firstYear,stripeVestRemaining(P));
   stripeMatrixData=matrix;
-  const {priced,quoteYear,quotedPrice,referencePrice,dilution,rates,years}=matrix;
-  const selected=rates.includes(stripeMatrixChoice?.rate)
-    ?years.find(row=>row.year===stripeMatrixChoice.year)?.cells.find(cell=>cell.rate===stripeMatrixChoice.rate)
-    :null;
+  const {priced,quoteYear,quotedPrice,referencePrice,dilution,rates,years,valuationYear,valuationBase}=matrix;
+  const selected=years.find(row=>row.year===stripeMatrixChoice?.year)?.cells.find(cell=>cell.rate===stripeMatrixChoice.rate);
   const choice=selected||years.at(-1).cells[2];
   stripeMatrixChoice=choice;
   const values=years.flatMap(row=>row.cells.map(cell=>cell.value));
   const low=Math.min(...values), high=Math.max(...values);
-  const heat=value=>Math.round(5+35*Math.sqrt((value-low)/(high-low||1)))+'%';
+  function matrixCell(cell){
+    const equity=fmt(cell.value);
+    const valuation=stripeMatrixBillions(cell.yearEndValuation);
+    const shares=priced?stripeMatrixWholeShares.format(cell.shares)+' shares':'';
+    const level=Math.round(8*Math.sqrt((cell.value-low)/(high-low||1)));
+    const label=[cell.year,stripeMatrixPercent(cell.rate)+' CAGR',equity+' equity',valuation+' Stripe valuation',shares].filter(Boolean).join(', ');
+    return `<td>
+      <button type="button" data-year="${cell.year}" data-rate="${cell.rate}" data-level="${level}"
+        aria-label="${label}" aria-pressed="${cell===choice}" aria-controls="sg-matrix-detail" onclick="stripeMatrixSelect(this)">
+        <strong>${equity}</strong>
+        <span class="sg-company-value">${valuation}</span>
+        ${priced?`<small>${shares}</small>`:''}
+      </button>
+    </td>`;
+  }
   return `<section class="sc sg-matrix" aria-labelledby="sg-matrix-title">
     <div class="sg-matrix-head">
-      <div><h3 id="sg-matrix-title">Stripe stock value · ${firstYear}–${lastYear}</h3>
-        <p id="sg-matrix-method" class="sg-note">Year-end value and shares held by annual company valuation growth. New shares use your active plan’s stock income ÷ implied May share price. Includes your starting position and vest withholding. Assumes you hold all shares.</p>
+      <div>
+        <h2 id="sg-matrix-title">Stripe equity at year-end</h2>
+        <p id="sg-matrix-method">Each cell shows <strong>your stake</strong>${priced?', Stripe’s valuation and shares held':' and Stripe’s valuation'}.</p>
       </div>
-      <label class="sg-field"><span>February ${quoteYear} share price ($)</span>
-        <input type="number" id="sg-matrix-price" min="0.01" step="any" inputmode="decimal" value="${quotedPrice??''}" placeholder="${referencePrice==null?'Enter share price':referencePrice.toFixed(2)}" onchange="stripeMatrixSetPrice(this)">
+      <label class="sg-field"><span>Feb ${quoteYear} share price</span>
+        <span class="sg-matrix-input">$<input type="number" id="sg-matrix-price" min="0.01" step="any" inputmode="decimal" value="${quotedPrice??''}" placeholder="${referencePrice==null?'Enter price':referencePrice.toFixed(2)}" onchange="stripeMatrixSetPrice(this)"></span>
       </label>
     </div>
-    ${priced?'':'<p class="sg-note sg-matrix-price-note">Add your February reference price to see share counts. Projected dollar values are available now.</p>'}
     <div class="sg-table-wrap sg-matrix-scroll" tabindex="0" role="region" aria-label="Stripe valuation matrix">
       <table aria-labelledby="sg-matrix-title" aria-describedby="sg-matrix-method">
-        <thead><tr><th scope="col">Year</th>${rates.map(rate=>`<th scope="col">${stripeMatrixPercent(rate)} CAGR</th>`).join('')}</tr></thead>
-        <tbody>${years.map(({year,cells})=>`<tr><th scope="row">${year}</th>${cells.map(cell=>`<td style="--sg-heat:${heat(cell.value)}">
-          <button type="button" data-year="${year}" data-rate="${cell.rate}" aria-pressed="${cell===choice}" aria-controls="sg-matrix-detail" onclick="stripeMatrixSelect(this)">
-            <strong>${fmt(cell.value)}</strong>${priced?`<small>${stripeMatrixShares.format(cell.shares)} shares</small>`:''}
-          </button></td>`).join('')}</tr>`).join('')}</tbody>
+        <thead><tr><th scope="col">CAGR</th>${years.map(({year})=>`<th scope="col">${year}</th>`).join('')}</tr></thead>
+        <tbody>${rates.map((rate,index)=>`<tr>
+          <th scope="row">${stripeMatrixPercent(rate)}</th>
+          ${years.map(({cells})=>matrixCell(cells[index])).join('')}
+        </tr>`).join('')}</tbody>
       </table>
     </div>
-    <p class="sg-note">Select any cell for its May price and share calculation. Each column uses a constant valuation growth rate${dilution>0?` and applies ${stripeMatrixPercent(dilution)} annual dilution to the share price`:''}.</p>
-    <div class="sg-matrix-detail" id="sg-matrix-detail" aria-live="polite">${stripeMatrixDetail(choice,priced)}</div>
+    <div class="sg-matrix-detail" id="sg-matrix-detail" aria-live="polite" aria-atomic="true">${stripeMatrixDetail(choice,priced)}</div>
+    <div class="sg-matrix-foot">
+      <button type="button" onclick="stripeWorkspaceSet('prices')">Feb ${valuationYear} valuation · ${stripeMatrixBillions(valuationBase)}</button>
+      <details>
+        <summary>How it’s calculated</summary>
+        <p>Each row compounds Stripe’s valuation at a fixed annual rate. Your plan’s stock income divided by the implied May price gives gross new shares. You keep all shares after withholding${dilution>0?`. The share price reflects ${Number((dilution*100).toFixed(2))}% annual dilution`:''}. Your year-end stake equals total shares held × year-end share price.</p>
+      </details>
+    </div>
+    ${priced?'':'<p class="sg-matrix-missing">Enter the February share price to see share counts and implied May prices.</p>'}
   </section>`;
 }
 function renderStripeWorkspace(R){

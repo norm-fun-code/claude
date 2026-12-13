@@ -97,6 +97,10 @@
     const priced=Boolean(quotedPrice||(!relativeTender&&existingPrice));
     const scale=quotedPrice?quotedPrice/history[quoteYear].tender:1;
     const anchor=history[anchorYear];
+    // When the plan only has a relative share-price index, use the February
+    // 2026 tender as the matrix's company valuation reference.
+    const valuationYear=anchor.valuation>0?anchorYear:2026;
+    const valuationBase=anchor.valuation>0?anchor.valuation:160e9;
     const dilution=Math.max(0,finite(c.dilutionRate));
 
     function vest(row,mayPrice){
@@ -123,14 +127,15 @@
         const elapsed=row.yr-anchorYear;
         const mayPrice=anchor.tender*scale*shareGrowth**(elapsed+4/12);
         const yearEndPrice=anchor.tender*scale*shareGrowth**(elapsed+11/12);
-        const yearEndValuation=anchor.valuation>0?anchor.valuation*(1+rate)**(elapsed+11/12):null;
+        const yearEndValuation=valuationBase*(1+rate)**(row.yr-valuationYear+11/12);
         const received=vest(row,mayPrice);
         shares+=received.netNewShares;
         return {year:row.yr,rate,...received,mayPrice,yearEndPrice,yearEndValuation,shares,value:shares*yearEndPrice};
       });
     });
     return {priced,quoteYear,quotedPrice,referencePrice:priced?history[quoteYear].tender*scale:null,
-      dilution,rates:matrixRates,years:years.map((row,i)=>({year:row.yr,cells:paths.map(path=>path[i])}))};
+      valuationYear,valuationBase,dilution,rates:matrixRates,
+      years:years.map((row,i)=>({year:row.yr,cells:paths.map(path=>path[i])}))};
   }
   function positiveMatrixPrice(value){
     const price=Number(value);

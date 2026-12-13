@@ -91,6 +91,25 @@ function workspace(){
  return {ctx,elements,messages,call:s=>vm.runInContext(s,ctx)};
 }
 describe('simple Stripe UI',()=>{
+ it('puts years across the top and shows each row’s company values in billions',()=>{
+  const w=workspace();
+  Object.assign(w.ctx,{PlannerTime:{year:()=>2026},run:M.run,stripeVestRemaining:M.stripeVestRemaining,fmtF:w.ctx.fmt});
+  for(const valuation of [210e9,null]){
+   w.ctx.P.stripeGrants.referenceValuation=valuation;
+   w.call("stripeWorkspaceSet('matrix')");
+   const table=w.elements.chartArea.innerHTML;
+   expect([...table.matchAll(/<th scope="col">([^<]+)</g)].map(m=>m[1])).toEqual(['CAGR',...Array.from({length:10},(_,i)=>String(2027+i))]);
+   expect([...table.matchAll(/<th scope="row">([^<]+)</g)].map(m=>m[1])).toEqual(['10%','15%','20%','25%','30%']);
+   const amounts=[...table.matchAll(/<span class="sg-company-value">([^<]+)</g)].map(m=>m[1]);
+   expect(amounts).toHaveLength(50);
+   for(const [i,amount] of amounts.entries()){
+    const rate=1.1+.05*Math.floor(i/10);
+    const billions=Math.round((valuation/1e9||160)*rate**(i%10+1+11/12));
+    expect(amount).toBe('$'+billions.toLocaleString('en-US')+'B');
+   }
+   expect(w.ctx.P.stripeGrants.referenceValuation).toBe(valuation);
+  }
+ });
  it('renders compensation and valuation with no award controls and a readable scenario table',()=>{
   const w=workspace();for(const t of ['income','prices']){w.call(`stripeWorkspaceSet('${t}')`);if(t==='income'){expect(w.ctx.activeTab).toBe('inputs');expect(w.ctx._collapsedSections.has('norm')).toBe(false);}expect(w.elements.chartArea.innerHTML).not.toMatch(/NaN|undefined|Awards & elections|Use grant model through/);}
   expect(w.elements.chartArea.innerHTML).toContain('Conservative');expect(w.elements.chartArea.innerHTML).toContain('$176B');
