@@ -211,3 +211,63 @@ describe('Private investment liquidity in Financial Independence',()=>{
   expect(c.privateBasisPct).toBe(.15);
  });
 });
+
+describe('Single portfolio after exit',()=>{
+ const plan={...p,startingStripeEquity:500000,startingLiquid:5000000,k401Start:350000,
+   stripePolicy:'retain',housingMode:'rent',stripeSimplified:true,
+   stripeGrants:{priceYear:2026,referenceTender:100,referenceValuation:160e9,prices:{}}};
+ const config={transitionYear:2034,normIncome:650000,nancyIncome:250000,portfolioReturn:.075,vests:{2034:90000,2036:140000}};
+ it('holds the original pre-exit path fixed, then compounds each unsold lot once and stops all grants',()=>{
+  const original=JSON.stringify(plan),a=analyze(config,plan),b=analyze({...config,portfolioReturn:.05},plan);
+  expect(a.result.R.filter(r=>r.yr<2034)).toEqual(b.result.R.filter(r=>r.yr<2034));
+  expect(a.opening.sEnd).toBeGreaterThan(0);
+  for(const r of a.result.R.filter(r=>r.fiActive)){
+   expect([r.sGross,r.normStock,r.sAdded,r.qcaCash,r.fiEmployerMatch]).toEqual([0,0,0,0,0]);
+   expect(r.sMarked).toBe(.075);
+   expect(Math.abs(r.sEnd+r.sHold-r.sBeg*1.075)).toBeLessThan(2);
+  }
+  expect(a.transition.sBasis).toBe(a.opening.sBasis);
+  expect(Math.abs(a.transition.k401-a.opening.k401*1.075)).toBeLessThan(2);
+  expect(JSON.stringify(plan)).toBe(original);
+ });
+ it('recalculates every line with its own taxes and withdrawals, using identical spending and benefits settings',()=>{
+  const a=analyze({...config,ssLevel:.75,normIncome:0,nancyIncome:0},p);
+  expect(a.returnPaths.map(x=>x.rate)).toEqual([.05,.075,.1]);
+  for(const path of a.returnPaths){
+   const trial={...a.plan,fiConfig:{...a.c,portfolioReturn:path.rate}},res=M.run(trial);
+   const check=F.summary(res,trial,trial.fiConfig);
+   expect(path.failYear).toBe(check.failYear);
+   for(const point of path.points){
+    const row=res.R.find(r=>r.yr===point.year);
+    // Different realized gains can change the income-based Medicare premium.
+    // Compare the frozen household budget before that incremental cost (rounded in rows).
+    const selected=a.result.R.find(r=>r.yr===row.yr);
+    expect(Math.abs((row.totEFull-row.fiHealth)-(selected.totEFull-selected.fiHealth))).toBeLessThan(1);
+    expect(row.fiSS).toBe(selected.fiSS);
+    expect(point.value).toBe(check.failYear&&point.year>check.failYear?null:F.investments(row,trial,trial.fiConfig));
+   }
+  }
+ });
+ it('keeps the vested share count fixed as the portfolio compounds, reducing it only on sales',()=>{
+  const q={...plan,stripeSimplified:false,stripeGrants:{...plan.stripeGrants,enabled:true,reference409a:90}};
+  const a=analyze(config,q);
+  expect(a.opening.sEndShares).toBeGreaterThan(0);
+  let count=a.opening.sEndShares;
+  for(const r of a.result.R.filter(r=>r.fiActive)){
+   if(!r.sHold)expect(r.sEndShares).toBeCloseTo(count,6);
+   expect(r.sEndShares).toBeLessThanOrEqual(count+1e-6);
+   count=r.sEndShares;
+  }
+  const b=analyze({...config,normIncome:0,nancyIncome:0,reserve:5e6},q);
+  const sale=b.result.R.find(r=>r.fiActive&&r.sHold>0);
+  expect(sale.sEndShares).toBeLessThan(b.opening.sEndShares);
+ });
+ it('supports custom and zero returns with the same downturn for vested Stripe and retirement',()=>{
+  const a=analyze({...config,portfolioReturn:0},plan);
+  expect(a.returnPaths.map(x=>x.rate)).toEqual([0,.05,.075,.10]);
+  expect(a.transition.sEnd).toBe(a.opening.sEnd);
+  const b=analyze({...config,stress:'downturn'},plan);
+  expect(Math.abs(b.transition.sEnd-b.opening.sEnd*.7)).toBeLessThan(2);
+  expect(Math.abs(b.transition.k401-b.opening.k401*.7)).toBeLessThan(2);
+ });
+});

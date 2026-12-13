@@ -35,8 +35,8 @@ function mountPurchaseDecision({q,rows},views,controls,hs){
   if(peak){
     const entry=(name,base,value,delta)=>'<div><span>'+name+'</span><strong>'+pdMoney(value)+'</strong><small>'+(delta?'<b data-gain="'+(delta>0)+'">'+pdSigned(delta)+'</b> vs '+pdMoney(base):'No change from '+pdMoney(base))+'</small></div>';
     controls.insertAdjacentHTML('afterend','<section class="pd-panel pd-peak" aria-label="Peak year impact"><span class="pd-kicker">PEAK PRESSURE · '+peak.year+'</span><h3>Impact in your tightest year</h3><div class="pd-peak-grid">'+
-      entry('Annual cash flow',peak.base.flowFull,peak.preview.flowFull,peak.flowDelta)+entry('Year-end net worth',peak.base.netWorth,peak.preview.netWorth,peak.wealthDelta)+
-      '</div><p class="pd-caption">Same year in both views: the tightest year in '+(P.housingMode==='rent'?'your original buy preview':'the saved purchase')+'. Cash flow is after-tax compensation, including vested stock, less annual spending. Amounts in future dollars.</p></section>');
+      entry('Cash pay less spending',peak.base.incFull-peak.base.totEFull,peak.preview.incFull-peak.preview.totEFull,(peak.preview.incFull-peak.preview.totEFull)-(peak.base.incFull-peak.base.totEFull))+entry('Annual cash flow',peak.base.flowFull,peak.preview.flowFull,peak.flowDelta)+entry('Year-end net worth',peak.base.netWorth,peak.preview.netWorth,peak.wealthDelta)+
+      '</div><p class="pd-caption">Same year in both views: the tightest year in '+(P.housingMode==='rent'?'your original buy preview':'the saved purchase')+'. Cash flow is after-tax compensation, including vested stock, less annual spending. Net worth includes retirement. Amounts in future dollars.</p></section>');
   }
   const section=document.createElement('section');section.className='pd-section';hs.before(section);
   const source=(label,available,used)=>'<tr><th scope="row">'+label+'</th><td>'+pdMoney(available)+'</td><td>'+pdMoney(used)+'</td></tr>';

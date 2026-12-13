@@ -168,7 +168,7 @@ function stripeMatrixHtml(R){
     <div class="sg-matrix-head">
       <div>
         <h2 id="sg-matrix-title">Stripe equity at year-end</h2>
-        <p id="sg-matrix-method">Each cell shows <strong>your stake</strong>${priced?', Stripe’s valuation and shares held':' and Stripe’s valuation'}.</p>
+        <p id="sg-matrix-method">Hold all shares after withholding · <strong>Your stake</strong>${priced?', Stripe’s valuation and shares held':' and Stripe’s valuation'}.</p>
       </div>
       <label class="sg-field"><span>Feb ${quoteYear} share price</span>
         <span class="sg-matrix-input">$<input type="number" id="sg-matrix-price" min="0.01" step="any" inputmode="decimal" value="${quotedPrice??''}" placeholder="${referencePrice==null?'Enter price':referencePrice.toFixed(2)}" onchange="stripeMatrixSetPrice(this)"></span>
@@ -185,7 +185,7 @@ function stripeMatrixHtml(R){
     </div>
     <div class="sg-matrix-detail" id="sg-matrix-detail" aria-live="polite" aria-atomic="true">${stripeMatrixDetail(choice,priced)}</div>
     <div class="sg-matrix-foot">
-      <button type="button" onclick="stripeWorkspaceSet('prices')">Feb ${valuationYear} valuation · ${stripeMatrixBillions(valuationBase)}</button>
+      <button type="button" onclick="stripeWorkspaceSet('prices')">Feb ${valuationYear} valuation · ${stripeMatrixBillions(valuationBase)} · ${matrix.assumedValuation?'assumed':'plan'}</button>
       <details>
         <summary>How it’s calculated</summary>
         <p>Each row compounds Stripe’s valuation at a fixed annual rate. Your plan’s stock income divided by the implied May price gives gross new shares. You keep all shares after withholding${dilution>0?`. The share price reflects ${Number((dilution*100).toFixed(2))}% annual dilution`:''}. Your year-end stake equals total shares held × year-end share price.</p>

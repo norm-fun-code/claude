@@ -361,7 +361,12 @@ describe('the Budget control bar and the expense-inflation setting',()=>{
   const lo=M.run(plan({expenseInflation:.02})).R,hi=M.run(plan({expenseInflation:.05})).R;
   expect(at(hi,2040).livFullParts.groceries).toBeGreaterThan(at(lo,2040).livFullParts.groceries);
   expect(at(hi,2026).livFullParts.groceries).toBe(at(lo,2026).livFullParts.groceries);
-  expect(html).toContain('function deflate(v,yr){if(!inflationView)return v;const sy=P.planStartYear||2026;return v/Math.pow(1+(P.expenseInflation||.03),yr-sy)}');
+  const source=html.match(/function deflate\(v,yr\)[^\n]+/)[0];
+  const value=(expenseInflation,inflationView=true)=>vm.runInNewContext(source+';deflate(100,2036)',{P:plan({expenseInflation}),inflationView});
+  expect(value(.05)).toBeCloseTo(100/1.05**10,8);
+  expect(value(.05,false)).toBe(100);
+  expect(value(0)).toBe(100);
+  expect(value(undefined)).toBeCloseTo(100/1.03**10,8);
  });
  it('is also beside the Real $ button on the Trajectory views',()=>{
   expect(html).toContain("'Show future dollars in today\\u2019s purchasing power')+expInflControl('bd-infl-sm');");

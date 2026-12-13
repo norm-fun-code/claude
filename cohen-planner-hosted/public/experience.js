@@ -81,12 +81,12 @@ function experienceUtility(tab,sub){
 function experienceNavigation(){
   const tabs=document.querySelector('.tabs');if(!tabs)return;
   const utilityToday=activeTab==='today'&&!['spending','budget'].includes(_todayView);
-  const primary=[['cockpit','target','Overview'],['today','card','Spending & Budget'],['projection','chart','Future'],['home','home','Decisions'],['advisor','spark','Advisor']];
+  const primary=[['cockpit','target','Overview'],['today','card','Spending'],['projection','chart','Future'],['home','home','Decisions'],['advisor','spark','Advisor']];
   tabs.innerHTML=`<div class="ex-rail-label">YOUR PRIVATE OFFICE</div>`+primary.map(([key,icon,label])=>{
     const on=activeTab===key&&!utilityToday;
     return `<button role="tab" data-tab="${key}" aria-selected="${on}" class="${on?'active':''}" onclick="${key==='today'?"experienceUtility('today','spending')":`experienceUtility('${key}')`}">${UI.icon(icon)}<span>${label}</span></button>`;
   }).join('')+`<div class="ex-rail-label ex-rail-secondary">DETAILS & SOURCES</div>
-    <button class="ex-utility ${utilityToday&&_todayView==='overview'?'selected':''}" onclick="experienceUtility('today','overview')">${UI.icon('circle')}<span>Accounts & holdings</span></button>
+    <button class="ex-utility ${utilityToday&&_todayView!=='watch'?'selected':''}" onclick="experienceUtility('today','overview')">${UI.icon('circle')}<span>Accounts & holdings</span></button>
     <button class="ex-utility ${activeTab==='stripe'?'selected':''}" onclick="experienceUtility('stripe')">${UI.icon('diamond')}<span>Stripe equity</span></button>
     <button class="ex-utility ${utilityToday&&_todayView==='watch'?'selected':''}" onclick="experienceUtility('today','watch')">${UI.icon('bell')}<span>Watchlist</span><span class="nav-badge" id="navAlertBadge" hidden></span></button>
     <button class="ex-utility ${activeTab==='inputs'?'selected':''}" onclick="experienceUtility('inputs')">${UI.icon('gear')}<span>Plan assumptions</span></button>
@@ -99,10 +99,12 @@ function experienceNavigation(){
   if(activeTab==='projection'){
     st.innerHTML=[['life','Life timeline'],['nw','Wealth'],['income','Income & tax'],['cashflow','Cash flow'],['table','Table']].map(([v,l])=>`<button aria-pressed="${_projView===v}" class="${_projView===v?'active':''}" onclick="setSubView('${v}')">${l}</button>`).join('');
   }
-  if(activeTab==='home')st.innerHTML=[['explore','What-if'],['housing','Housing'],['family','Family size'],['independence','Financial Independence'],['compare','Compare']].map(([v,l])=>`<button aria-pressed="${_homeView===v}" class="${_homeView===v?'active':''}" onclick="setSubView('${v}')">${l}</button>`).join('');
+  if(activeTab==='home')st.innerHTML=[['explore','Practice'],['housing','Housing'],['family','Family size'],['independence','Independence'],['compare','Compare']].map(([v,l])=>`<button aria-pressed="${_homeView===v}" class="${_homeView===v?'active':''}" onclick="setSubView('${v}')">${l}</button>`).join('');
   try{renderNavLive();}catch(_){}
   document.querySelector('.nav-spark')?.remove();
-  if(!document.getElementById('exMobileDetails')){const b=document.createElement('button');b.id='exMobileDetails';b.className='ui-btn';b.textContent='Details & tools';b.onclick=experienceMobileTools;document.querySelector('.hdr-right')?.append(b);}
+  officeTools();
+  const current=st.querySelector('.active');
+  if(current&&current.offsetLeft+current.offsetWidth>st.clientWidth)st.scrollLeft=current.offsetLeft+current.offsetWidth-st.clientWidth+6;
   document.querySelector('.brand h1')?.setAttribute('aria-label','Cohen Family Private Office');
 }
 function experienceOverview(R){
@@ -113,38 +115,61 @@ function experienceOverview(R){
   const {pressure,pressureDetail,gaps,monthly,counts}=experienceIncomeReadout(years,overviewIncomeView);
   const basis=cashOnly?'cash pay':flexView?'cash + ARG':'income';
   const heading=cp.querySelector('.cp-heading');
-  heading.querySelector('h2').textContent='Your financial briefing.';
+  heading.querySelector('h2').textContent='Overview';
   const now=cp.querySelector('.cp-register[data-tense="now"]');
   const metrics=now.querySelector('.cp-metrics'),allMetrics=[...metrics.children];
   const details=allMetrics.filter(n=>!['Cash + taxable','Vested Stripe'].includes(n.querySelector('span')?.textContent));
-  if(details.length){const more=document.createElement('div');more.className='so-position-detail';details.forEach(n=>more.append(n));now.append(more);experienceFold(now,[more],'Other balances & current cash margin','briefing-position');}
-  const brief=document.createElement('section');brief.className='so-story';
-  const headline=flexView?(counts.extra?'ARG gives flexibility, but some years need more.':counts.arg?'ARG gives you flexibility in tighter years.':'Cash pay covers your modeled lifestyle.'):
-    gaps.length?(cashOnly?'Some years need more than cash pay.':'Some years outspend your income.'):(cashOnly?'Cash pay covers your modeled lifestyle.':'Income covers your modeled lifestyle.');
-  const description=flexView?`${counts.cash} of ${years.length} years covered by cash pay · ${counts.arg} more potentially covered by ARG · ${counts.extra} requiring additional funding.`:
-    gaps.length?`${gaps.length} of ${years.length} modeled years spend more than after-tax ${basis}.`:`After-tax ${basis} covers spending in all ${years.length} modeled years.`;
-  const unit=inflationView?'today’s dollars ('+P.planStartYear+')':'future dollars';
-  brief.innerHTML=`<div class="so-story-copy"><span class="so-eyebrow">THE PLAN IN ONE MINUTE</span><div class="ex-segments so-income-toggle" role="group" aria-label="Income comparison"><button aria-pressed="${cashOnly}" onclick="setOverviewIncomeView('cash')">Cash pay</button><button aria-pressed="${flexView}" onclick="setOverviewIncomeView('flex')">Cash + ARG</button><button aria-pressed="${overviewIncomeView==='income'}" onclick="setOverviewIncomeView('income')">Total comp</button></div><h2>${headline}</h2>${description?'<p>'+description+'</p>':''}<div class="so-story-actions"><button onclick="lifeOpenYear(${pressure.yr})">Explore the tightest year <span>↗</span></button><button onclick="_homeView='explore';experienceUtility('home')">Test a different outcome</button></div></div><div class="so-key-number"><span>${gaps.length?'Largest monthly '+basis+' gap':'Smallest monthly '+basis+' surplus'}</span><strong>${experienceMoney(deflate(monthly,pressure.yr))}</strong><span>${pressure.yr} · ${unit}</span><small>${flexView?'Optional after-tax ARG election capacity; no actual cash election assumed.':cashOnly?'Cash pay only · excludes stock compensation.':'After-tax compensation · includes stock pay.'}<br>Excludes investment returns and existing assets.</small></div><div class="so-cash-path"><div class="so-path-head"><span>WHEN ${cashOnly?'CASH PAY':flexView?'CASH PAY + ARG':'INCOME'} COVERS YOUR LIFE</span><span>Annual ${basis} less spending · ${unit}</span></div>${experienceCashPath(years,pressure.yr,overviewIncomeView)}<div class="so-path-key">${flexView?'<span><i class="so-key-cash"></i>Cash pay covers</span><span><i class="so-key-arg"></i>ARG could bridge</span><span><i class="so-key-extra"></i>More funding needed</span>':`<span><i class="so-key-cash"></i>${cashOnly?'Cash':'Income'} remaining</span><span><i class="so-key-short"></i>Spending above ${basis}</span>`}<span>Choose a year to explore</span></div></div>`;
-  if(flexView){
-    const top=brief.querySelector('.so-key-number');
-    const annualGap=pressureDetail.cashGap,available=pressureDetail.arg.net,residual=pressureDetail.residual;
-    const annual=v=>experienceMoney(deflate(v,pressure.yr));
-    const grossNeeded=pressureDetail.arg.retain>0?Math.min(pressureDetail.arg.gross,annualGap/pressureDetail.arg.retain):0;
-    top.querySelector('small')?.remove();
-    top.insertAdjacentHTML('beforeend',`<div class="so-arg-breakdown">
-      <div><span>Cash-only annual gap</span><strong>${annual(annualGap)}</strong></div>
-      <div><span>Potential after-tax ARG</span><strong>${annual(available)}</strong></div>
-      <div><span>Remaining annual gap</span><strong>${annual(residual)}</strong></div>
-    </div><small>${pressureDetail.arg.gross>0?`To cover the cash-only gap, up to ${annual(grossNeeded)} of gross ARG could be elected if permitted in that amount.`:'No ARG cash election is modeled in this year.'} Elections may require advance notice or fixed increments. The saved plan still retains ARG as stock.</small>`);
-    brief.querySelector('.so-story-actions')?.insertAdjacentHTML('beforebegin',
-      '<p class="so-arg-intro">Optional cash capacity only. Performance awards remain stock; no election or share sale is triggered.</p>');
-    brief.querySelector('.so-cash-path')?.insertAdjacentHTML('beforeend',
-      '<p class="so-arg-disclosure">This view estimates ARG from your selected compensation case (Base for Live plan) and carries the last known grant target past 2037. It does not change projected cash flows or net worth. Full-year, after-tax approximations; PEG is not cash-electable.</p>');
+  const detailLabel='Balance details';
+  const margin=allMetrics.find(n=>n.querySelector('span')?.textContent.includes('cash margin'));
+  if(margin){
+   margin.querySelector('span').textContent='Monthly cash margin';
+   margin.querySelector('small').textContent=current.yr+' plan · after tax, before stock';
+   margin.setAttribute('onclick','lifeOpenYear('+current.yr+')');
+   metrics.prepend(margin);
   }
+  const extra=details.filter(n=>n!==margin);
+  if(now.querySelector('#cp-hero').dataset.source!=='observed'){
+   for(const n of extra){
+    const v=n.querySelector('span').textContent==='Retirement'?current.k401:current.otherAssets;
+    n.querySelector('strong').textContent=experienceMoney(deflate(v,current.yr));
+   }
+  }
+  if(extra.length){const more=document.createElement('div');more.className='so-position-detail';extra.forEach(n=>more.append(n));now.append(more);experienceFold(now,[more],detailLabel,'briefing-position');}
+  const hero=now.querySelector('#cp-hero');
+  const label=now.querySelector('.cp-wealth .cp-eyebrow');
+  label.textContent=(hero.dataset.source==='observed'?'Net worth':'Projected · Dec '+current.yr)+(cockpitExRet?' · ex-retirement':' · incl. retirement');
+  const switcher=cp.querySelector('.cp-basis');
+  if(switcher){switcher.querySelector('em')?.remove();now.querySelector('.cp-wealth').append(switcher);}
+  if(hero.dataset.source!=='observed'){
+   const vals=[current.liq,current.sEnd].map(v=>deflate(v,current.yr));
+   [...metrics.children].filter(m=>m!==margin).forEach((m,i)=>{m.querySelector('strong').textContent=experienceMoney(vals[i]);});
+  }
+  const brief=document.createElement('section');brief.className='so-story';
+  const unit=inflationView?P.planStartYear+' dollars':'nominal dollars';
+  const dollars=v=>UI.money(deflate(v,pressure.yr),{exact:true});
+  const short=pressureDetail.margin<0;
+  const msg=flexView&&pressureDetail.cashGap>0?
+    'Cash pay falls short by '+dollars(pressureDetail.cashGap/12)+'/mo. '+(short?'Even a full annual grant election would leave a gap.':'A cash election on your annual grant could cover it.'):
+    (cashOnly?'Cash pay':flexView?'Cash pay, including optional grant cash':'Total pay, including vested stock')+(short?' falls short of spending.':' covers spending.');
+  const countsText=flexView?`${counts.cash} years covered by cash pay · ${counts.arg} more with annual grant cash · ${counts.extra} requiring additional funds.`:
+    `${years.length-gaps.length} of ${years.length} years covered by after-tax ${basis}.`;
+  brief.innerHTML=`<div class="so-story-copy">
+   <span class="so-eyebrow">Tightest year · ${pressure.yr}</span>
+   <h2>${dollars(monthly)}<small> / mo ${short?'gap':'left'}</small></h2>
+   <p>${msg}</p><button class="office-link" onclick="lifeOpenYear(${pressure.yr})">Explore ${pressure.yr} ↗</button></div>
+   <div class="so-key-number">
+   <div class="ex-segments so-income-toggle" role="group" aria-label="Income comparison">
+    ${[['cash','Cash pay'],['flex','Cash + ARG'],['income','Total comp']].map(([key,text])=>`<button aria-pressed="${key===overviewIncomeView}" onclick="setOverviewIncomeView('${key}')">${text}</button>`).join('')}
+   </div>
+   ${[['After-tax cash pay',pressureDetail.cash],...(flexView?[['Optional grant cash',pressureDetail.flex-pressureDetail.cash]]:cashOnly?[]:[['Vested stock',pressureDetail.total-pressureDetail.cash]]),['Spending',pressureDetail.spent]].map(([l,v])=>`<div class="office-flow"><span>${l}</span><b>${UI.money(deflate(v/12,pressure.yr),{exact:true})}</b></div>`).join('')}
+   <small>Monthly average · ${unit}</small></div>
+   <div class="so-cash-path"><div class="so-path-head"><span>Annual ${basis} less spending</span><span>${years[0].yr} – ${years.at(-1).yr}</span></div>${experienceCashPath(years,pressure.yr,overviewIncomeView)}
+   <div class="so-path-key"><span><i class="so-key-cash"></i>${flexView?'Cash covers':'Surplus'}</span>${flexView?'<span><i class="so-key-arg"></i>Grant could cover</span>':''}<span><i class="so-key-extra"></i>Gap</span></div>
+   <details><summary>How this compares across years</summary><p>${countsText} ${flexView?'ARG is the annual refresh grant. This estimate uses the selected compensation case, or Base for the live plan, and carries the last grant target beyond 2037. Performance awards stay in stock. Election timing and increments may limit cash. No election or sale is made.':''} This comparison excludes investment returns and existing assets.</p></details></div>`;
   now.after(brief);
   const decision=document.createElement('section');decision.className='so-decision';
   const buying=P.housingMode!=='rent'&&years.some(r=>r.yr===P.homePurchaseYear);
-  decision.innerHTML=`<div><span class="ex-kicker">YOUR NEXT QUESTION</span><h3>${buying?'How much home leaves room for the rest of your life?':gaps.length?(cashOnly?'How much of your lifestyle depends on stock pay?':'Which years need income or spending changes?'):'What would make this plan less comfortable?'}</h3><p>${buying?'Put the purchase beside family costs, peak tuition and your cash reserves.':gaps.length?(cashOnly?'Explore grant elections, liquidity and Stripe sale timing.':'Review compensation, family costs and the assumptions behind your income.'):'Stress income, markets and spending before treating the projection as a promise.'}</p></div><button class="ui-btn ui-btn-primary" onclick="${buying?"_homeView='housing';experienceUtility('home')":"_homeView='explore';experienceUtility('home')"}">${buying?'Explore housing':'Stress the plan'} ↗</button>`;
+  decision.innerHTML=`<h3>${buying?'Home purchase · '+P.homePurchaseYear:'Test another scenario'}</h3><button class="ui-btn" onclick="_homeView='${buying?'housing':'explore'}';experienceUtility('home')">${buying?'Check affordability':'Adjust income'} ↗</button>`;
   brief.after(decision);
   const workspace=cp.querySelector('.cp-workspace'),runway=cp.querySelector('section[aria-label="Cash runway and required Stripe sales"]');
   workspace?.querySelector('.cp-floor')?.remove();workspace?.querySelector('.cp-intelligence')?.remove();
@@ -154,7 +179,7 @@ function experienceOverview(R){
   const signal=document.createElement('div');signal.className='so-watch-note';
   const priorities=_inbox?.priorities||[];
   signal.innerHTML=`<span>${_inboxError?'Watchlist checks unavailable':!_inbox?'Reading watchlist checks…':priorities.length?experienceEscape(priorities[0].title||priorities[0].kind||'A watchlist item needs review'):'No priorities returned by the checks that ran.'}</span><button onclick="experienceUtility('today','watch')">Review checks${priorities.length?' ('+priorities.length+')':''} ↗</button>`;
-  decision.after(signal);
+  if(!_inbox||_inboxError||priorities.length||_inbox.notChecked?.length||_inbox.checksThatFailed?.length)decision.after(signal);
 }
 function experienceCashPath(rows,selected,mode='cash'){
   const basis=mode==='cash'?'cash':mode==='flex'?'cash + ARG':'income';
@@ -242,6 +267,11 @@ function experienceBudget(R){
   const bar=bd.querySelector('.bd-bar');
   const tools=bar?.querySelector('.bd-tools');if(tools){const advanced=document.createElement('details');advanced.className='ex-budget-settings';advanced.innerHTML='<summary>Budget settings</summary>';tools.before(advanced);advanced.append(tools);}
   const mobileTools=bd.querySelector('.bd-tools-m');if(mobileTools)mobileTools.remove();
+  const scope=bar?.querySelector('.bd-scope'),settings=bar?.querySelector('.ex-budget-settings');
+  if(scope&&settings){
+    settings.querySelector('summary').textContent='Edit settings · '+(_budgetScope==='year'?yr+' only':yr+' onward');
+    settings.querySelector('summary').after(scope);
+  }
   const bucket=bd.querySelector('.bd-buckets');
   const band=document.createElement('section');band.className='ex-answer-band ex-budget-answer';
   band.innerHTML=experienceMetric('Planned spending',amt(r.totEFull),mo?'Per month':'For the whole year')+
@@ -289,7 +319,7 @@ function experienceBudget(R){
 }
 function experienceSpending(){
   const w=document.querySelector('.spending-workspace');if(!w)return;
-  w.insertAdjacentHTML('afterbegin',experienceHeader('SPENDING & BUDGET / ACTUALS','Spending',''));
+
   const nodes=[...w.children];
   const monthly=w.querySelector('#spendMonthlyChart')?.closest('section');
   if(monthly)experienceFold(w,[monthly],'Monthly income & spending history','spending-monthly');
@@ -303,16 +333,16 @@ function experienceHousing(R){
   ca.querySelector('.home-sec')?.remove();
   ca.insertAdjacentHTML('afterbegin',experienceHeader('DECISIONS / HOUSING','Housing',''));
   const views=document.createElement('div');views.className='ex-housing-tabs ex-segments';views.setAttribute('aria-label','Housing question');
-  views.innerHTML=[['afford','Can we buy this home?'],['payment','What would it cost?'],['rentbuy','Should we rent or buy?']].map(([v,l])=>`<button aria-pressed="${experienceHousingView===v}" onclick="experienceHousingSelect('${v}')">${l}</button>`).join('');
+  views.innerHTML=[['afford','Affordability'],['payment','Payment'],['rentbuy','Rent vs. buy']].map(([v,l])=>`<button aria-pressed="${experienceHousingView===v}" onclick="experienceHousingSelect('${v}')">${l}</button>`).join('');
   ca.querySelector('.ex-heading').after(views);
   rb.hidden=experienceHousingView!=='rentbuy';hs.hidden=experienceHousingView==='rentbuy';
   // These preview controls share the existing rent/buy override state; no saved input is changed.
   const controls=document.createElement('section');controls.className='ex-panel ex-home-controls';
   const keys=['homePrice','homePurchaseYear','downPctg','mortgageRate','maintBase'];
-  controls.innerHTML='<div class="ex-panel-head"><h3>Explore the purchase</h3><span>Preview · apply explicitly</span></div><div class="ex-control-grid">'+keys.map(key=>{
+  controls.innerHTML='<div class="ex-panel-head"><h3>Explore the purchase</h3><span>Preview</span></div><div class="ex-control-grid">'+keys.map(key=>{
     const f=RB_LEVERS.find(x=>x[0]===key),v=rbVal(key),min=key==='homePurchaseYear'?R[0].yr:Math.min(f[2],v),max=key==='homePurchaseYear'?R.at(-1).yr:Math.max(f[3],v);
     return `<label>${f[1]}<output id="exHome-${key}">${f[5](v)}</output><input type="range" aria-label="${f[1]}" min="${min}" max="${max}" step="${f[4]}" value="${v}" oninput="experienceHomePeek('${key}',this.value)" onchange="rbSet('${key}',this.value)"></label>`;
-  }).join('')+'</div><div class="ex-home-live" id="exHomeLive"></div>'+ (Object.keys(_rbOv).length?'<div class="ex-home-apply"><button class="ui-btn ui-btn-primary" onclick="rbApply()">Apply purchase assumptions</button><button class="ui-btn" onclick="rbReset()">Reset preview</button></div>':'');
+  }).join('')+'</div><div class="ex-home-live" id="exHomeLive"></div>'+ (Object.keys(_rbOv).length?'<div class="ex-home-apply"><button class="ui-btn ui-btn-primary" onclick="rbApply()">Apply purchase assumptions</button><button class="ui-btn" onclick="rbReset()">Discard preview</button></div>':'');
   views.after(controls);experienceHomePeek();
   const root=hs.firstElementChild;
   if(root){
@@ -380,24 +410,30 @@ function renderFamilySize(rows,p){
   const alternative=familySizeTry??(baseline<4?baseline+1:3);
   const trial=alternative===baseline?rows:run({...p,numKids:alternative}).R;
   const a=familySizeSummary(rows),b=familySizeSummary(trial);
+  const exRet=typeof cockpitExRet!=='undefined'&&cockpitExRet;
+  const cash=r=>r.incFull-r.totEFull;
+  const tight=trial.reduce((x,y)=>cash(y)<cash(x)?y:x);
+  const match=rows.find(r=>r.yr===tight.yr);
+  a.margin=cash(match);b.margin=cash(tight);
+  if(exRet){a.netWorth=rows.at(-1).nw;b.netWorth=trial.at(-1).nw;}
   const first=rows[0].yr,last=rows.at(-1).yr;
   const label=n=>n===1?'1 child':n+' kids';
   const signed=value=>value===0?'—':(value>0?'+':'−')+experienceMoney(Math.abs(value));
   const metrics=[
-    ['Total household spending','spending'],['Childcare','childcare'],['Tuition','tuition'],
-    ['Peak childcare + tuition','peak'],['Net worth in '+last,'netWorth']
+    ['Cash margin · '+tight.yr,'margin'],['Total household spending','spending'],['Childcare','childcare'],['Tuition','tuition'],
+    ['Peak childcare + tuition','peak'],['Net worth in '+last+(exRet?' · ex-retirement':' · total'),'netWorth']
   ];
   const body=metrics.map(([name,key])=>`<tr><th scope="row">${name}</th>
     <td>${experienceMoney(a[key])}${key==='peak'&&a.peak?` <small>(${a.peakYear})</small>`:''}</td>
     <td>${experienceMoney(b[key])}${key==='peak'&&b.peak?` <small>(${b.peakYear})</small>`:''}</td>
     <td>${signed(b[key]-a[key])}</td></tr>`).join('');
   const birthYears=n=>[p.kid1Birth,p.kid2Birth,p.kid3Birth,p.kid4Birth].slice(0,n).map(y=>Number(y)||'—').join(', ');
-  document.getElementById('chartArea').innerHTML=experienceHeader('DECISIONS','Family size','See how changing the number of kids affects your plan.')+`
+  document.getElementById('chartArea').innerHTML=experienceHeader('DECISIONS','Family size','The first row compares after-tax cash pay less spending in the preview’s tightest cash year.')+`
     <section class="ex-panel">
       <div class="ex-panel-head"><div><h3>Compare with your plan</h3><p>${first}–${last} · nominal dollars · preview only</p></div>
       <div class="ex-segments" role="group" aria-label="Number of kids to compare">${[1,2,3,4].map(n=>`<button type="button" id="familySize${n}" aria-pressed="${n===alternative}" onclick="chooseFamilySize(${n})">${label(n)}</button>`).join('')}</div></div>
       <div class="tw" style="max-height:none"><table aria-label="Family size comparison"><thead><tr><th scope="col">Impact</th><th scope="col">${label(baseline)} · plan</th><th scope="col">${label(alternative)} · preview</th><th scope="col">Change</th></tr></thead><tbody>${body}</tbody></table></div>
-      <p class="ex-chart-caption">Preview birth years: ${birthYears(alternative)}. Uses your current location, housing and earnings assumptions. Net worth includes retirement and home equity.</p>
+      <p class="ex-chart-caption">Preview birth years: ${birthYears(alternative)}. Uses your current location, housing and earnings assumptions. Home equity is included. Retirement is ${exRet?'excluded':'included'}.</p>
     </section>
     <details class="ex-detail"><summary>Annual costs and cash flow</summary><div class="ex-detail-body tw" style="max-height:none">
       <table aria-label="Family size impact by year"><thead><tr><th scope="col">Year</th><th scope="col">Preview childcare</th><th scope="col">Preview tuition</th><th scope="col">Other spending change</th><th scope="col">Total spending change</th><th scope="col">Take-home less spending change</th></tr></thead>
@@ -415,11 +451,11 @@ function experienceWhatIf(){
 }
 function experienceAdvisor(){
   const ca=document.getElementById('chartArea');
-  const h=ca.querySelector('h2');if(h)h.textContent='A second set of eyes.';
+  const h=ca.querySelector('h2');if(h)h.textContent='Advisor';
   const composer=ca.querySelector('.adv-composer');
   if(composer&&!_demoMode){
     const p=document.createElement('div');p.className='ex-advisor-prompts';
-    p.innerHTML=[['Pressure points','Which years are most financially demanding? Separate cash shortfalls, equity sales and liquidity.'],['Housing tradeoffs','Explain what limits our home affordability and what assumptions most change the answer.'],['Check assumptions','Which assumptions in our plan deserve the most scrutiny? Name the evidence and uncertainty.']].map(([label,q])=>`<button onclick="experienceAdvisorPrompt('${q}')">${label} ↗</button>`).join('');
+    p.innerHTML=[['Selected year','Explain cash flow and the biggest risks in the selected year.'],['Pressure points','Which years are most financially demanding? Separate cash shortfalls, equity sales and liquidity.'],['Housing tradeoffs','Explain what limits our home affordability and what assumptions most change the answer.'],['Check assumptions','Which assumptions in our plan deserve the most scrutiny? Name the evidence and uncertainty.']].map(([label,q])=>`<button onclick="experienceAdvisorPrompt('${q}')">${label} ↗</button>`).join('');
     composer.before(p);
   }
 }
@@ -446,9 +482,18 @@ function experienceEnhance(R){
   if(activeTab==='home'&&_homeView==='compare')experienceCompare();
   if(activeTab==='home'&&_homeView==='explore')experienceWhatIf();
   if(activeTab==='advisor')experienceAdvisor();
+  officeProjection(R);
   experienceChartFormatting();
   experienceLocation();
   document.body.dataset.experience='cockpit';
+  if(activeTab!=='home'||_homeView!=='independence'){
+   if(typeof fiReturnsChart!=='undefined'&&fiReturnsChart){fiReturnsChart.destroy();fiReturnsChart=null;}
+   if(typeof fiChart!=='undefined'&&fiChart){fiChart.destroy();fiChart=null;}
+  }
+  if(activeTab==='stripe'){
+   const nav=document.querySelector('.sg-nav'),current=nav?.querySelector('[aria-pressed=true],.active');
+   if(current&&current.offsetLeft+current.offsetWidth>nav.clientWidth)nav.scrollLeft=current.offsetLeft+current.offsetWidth-nav.clientWidth+6;
+  }
 }
 // Complete a focused comparison by default; original matrix remains accessible.
 const experienceOriginalHome=renderHomeTab;
@@ -465,8 +510,80 @@ renderCompareTab=function(R,p){if(_compareDiffIdx<0&&scenarios.length)_compareDi
 SUB_VIEWS.projection.views.unshift(['life','spark','Life timeline']);
 MORE_ACTIONS.unshift(['↗','Guided walkthrough','openGuidedWalkthrough()']);
 
-function experienceMobileTools(){
- document.getElementById('exToolsOverlay')?.remove();const el=document.createElement('div');el.id='exToolsOverlay';el.className='ex-tools-overlay';el.innerHTML='<div class="ex-tools-sheet"><button class="ex-tools-close ui-btn" onclick="document.getElementById(\'exToolsOverlay\').remove()">Close ×</button><h3>Details & tools</h3>'+[['Accounts & holdings',"experienceUtility('today','overview')"],['Stripe equity',"experienceUtility('stripe')"],['Watchlist',"experienceUtility('today','watch')"],['Plan assumptions',"experienceUtility('inputs')"],['Guided walkthrough','openGuidedWalkthrough()'],['Present with demo numbers','enterDemoMode()'],['Export CSV','exportCSV()'],['Print / PDF','printPDF()']].map(([l,fn])=>'<button onclick="document.getElementById(\'exToolsOverlay\').remove();'+fn+'">'+l+' ↗</button>').join('')+'</div>';document.body.append(el);}
+const towns={deal:'Deal',longBranch:'Long Branch',westLongBranch:'West Long Branch',ocean:'Ocean Township'};
+function experienceTown(config){return config?.mode==='deal'?(towns[config.municipality]||'Deal'):'Brooklyn';}
+function officeDialog(id,title){
+ let panel=document.getElementById(id);
+ if(!panel){
+  panel=document.createElement('dialog');panel.className='office-dialog';panel.id=id;
+  panel.setAttribute('aria-label',title);
+  panel.innerHTML=`<header><h2>${title}</h2><button class="ui-btn" onclick="this.closest('dialog').close()">Close ×</button></header>`;
+  panel.addEventListener('click',e=>{if(e.target===panel){
+   const r=panel.getBoundingClientRect();
+   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)panel.close();
+  }});
+  document.body.append(panel);
+ }
+ return panel;
+}
+function officeTools(){
+ if(document.getElementById('officeTools'))return;
+ const panel=officeDialog('officeTools','More');
+ const actions=[['Stripe equity',"experienceUtility('stripe')"],['Accounts & holdings',"experienceUtility('today','overview')"],['Watchlist',"experienceUtility('today','watch')"],['Plan assumptions',"experienceUtility('inputs')"],['Jump to…','openPalette()'],...MORE_ACTIONS.map(([,label,handler])=>[label,handler])];
+ panel.insertAdjacentHTML('beforeend','<div class="office-actions">'+actions.map(([label,handler])=>`<button onclick="this.closest('dialog').close();${handler}">${label}<span>↗</span></button>`).join('')+'</div>');
+ const hdr=document.querySelector('.hdr-right');
+ for(const node of hdr.querySelectorAll('.hdr-status,.logout-btn')){
+  panel.append(node);
+  node.addEventListener('click',e=>{if(e.target.closest('button'))panel.close();},true);
+ }
+ hdr.insertAdjacentHTML('beforeend','<button type="button" id="exMobileDetails" class="ui-btn" aria-label="More tools and accounts" onclick="experienceMobileTools()">More</button>');
+}
+function experienceMobileTools(){officeTools();document.getElementById('officeTools').showModal();}
+
+function officeProjection(R){
+ document.getElementById('officeYear')?.remove();
+ const options=document.getElementById('chartOptions');
+ if(activeTab!=='projection')return;
+ const menu=document.createElement('details');
+ menu.className='office-options';menu.innerHTML='<summary>Chart settings</summary><div></div>';
+ const settings=menu.lastElementChild;
+ [...options.children].filter(n=>n.id!=='inflBtn').forEach(n=>settings.append(n));
+ if(['nw','table'].includes(_projView))settings.insertAdjacentHTML('beforeend',`<label><input type="checkbox" onchange="cockpitSetExRet(!this.checked)" ${cockpitExRet?'':'checked'}> Include retirement in summary</label>`);
+ options.append(menu);
+ if(_projView==='life')return;
+ const summary=document.createElement('section');
+ summary.id='officeYear';
+ options.after(summary);
+ lifeYear=R.some(r=>r.yr===lifeYear)?lifeYear:(R.find(r=>r.yr===PlannerTime.year())||R[0]).yr;
+ summary.innerHTML=`<select aria-label="Inspect projection year">${R.map(r=>`<option ${r.yr===lifeYear?'selected':''}>${r.yr}</option>`).join('')}</select><div aria-live="polite"></div>`;
+ const select=summary.firstElementChild;
+ const chart=_projView==='table'?null:charts.main;
+ function show(year){
+  const row=R.find(r=>r.yr===year);if(!row)return;
+  lifeYear=year;select.value=String(year);
+  const vals=_projView==='income'?[['Gross pay',row.gross],['Income + payroll tax',row.tax]]:
+   _projView==='cashflow'?[['Net incl. stock',row.flowFull],['Cash only',row.incFull-row.totEFull]]:
+   [[cockpitExRet?'NW ex-retirement':'Total net worth',cpNw(row)],['Cash + taxable',row.liq]];
+  summary.lastElementChild.innerHTML=vals.map(([l,v])=>`<div><span>${l}</span><b>${experienceMoney(deflate(v,year))}</b></div>`).join('');
+  document.querySelectorAll('#chartArea .yr-cell').forEach(cell=>cell.parentElement.classList.toggle('office-current',parseInt(cell.textContent)===year));
+  if(chart)chart.draw();
+ }
+ select.onchange=()=>{show(+select.value);const row=document.querySelector('.office-current');if(row){const box=row.closest('.tw');if(box)box.scrollTop=row.offsetTop-row.parentElement.offsetTop;}};
+ if(chart){
+  chart.options.onClick=(event,elements,ch)=>{
+   const a=ch.chartArea;
+   if(event.x<a.left||event.x>a.right||event.y<a.top||event.y>a.bottom)return;
+   show(Number(ch.data.labels[ch.scales.x.getValueForPixel(event.x)]));
+  };
+  const plugins=chart.config.plugins;
+  if(!plugins.some(p=>p.id==='officePin'))plugins.push({id:'officePin',afterDatasetsDraw(ch){
+   const index=ch.data.labels.findIndex(y=>Number(y)===lifeYear);if(index<0)return;
+   const x=ch.scales.x.getPixelForValue(index),ctx=ch.ctx;
+   ctx.save();ctx.setLineDash([3,4]);ctx.strokeStyle='#92713d';ctx.beginPath();ctx.moveTo(x,ch.chartArea.top);ctx.lineTo(x,ch.chartArea.bottom);ctx.stroke();ctx.restore();
+  }});
+ }
+ show(lifeYear);
+}
 
 function experienceBudgetRanking(row,actual,mode){
  const values={...row.livFullParts,housing:row.hFull,upkeep:row.upkeepFull??0,childcare:row.ccFull,tuition:row.tuFull,...(row.eAdj?{oneoff:row.eAdj}:{})};
@@ -486,7 +603,7 @@ function experienceBudgetVisual(R){
  const hero=document.createElement('section');hero.className='ex-briefing ex-budget-briefing';hero.dataset.tone=tone;hero.dataset.state=act?(diff>0?'over':'under'):'plan';
  const headline=act?Math.abs(diff)<100?'Your spending pace is close to plan.':`Spending pace is ${displayed(Math.abs(diff))}${unit} ${diff>0?'above':'below'} plan.`:`Your ${yr} household spending plan.`;
  const future=yr>PlannerTime.year();
- const summary=future?PlannerSuggest.household(P,yr):act?`${act.months} months · through ${monthLabel(act.through)}`:'No comparable actuals';
+ const summary=future?PlannerSuggest.household(P,yr):act?`${act.months} closed months · through ${monthLabel(act.through)}`:'No comparable actuals';
  hero.innerHTML=`<div class="ex-briefing-copy"><span class="ex-kicker">YOUR BUDGET / THE READOUT</span><h2>${headline}</h2><p>${summary}</p>${future?'':`<div class="ex-budget-meter"><div><span>Planned ${displayed(plan)}${unit}</span><strong>${ratio==null?'Actuals unavailable':(ratio*100).toFixed(0)+'% of planned pace'}</strong></div><div class="ex-budget-meter-track"><i style="width:${ratio==null?0:Math.min(100,ratio/1.3*100)}%"></i><b style="left:${100/1.3}%" title="100% of plan"></b></div><small>Budget marker = 100% · scale ends at 130%${ratio>1.3?' (actual is above the scale)':''}</small></div>`}</div><div class="ex-briefing-stat"><span>${act?'Actual spending pace':'Planned household spending'}</span><strong>${displayed(act?act.perMonth:plan)}</strong><small>${mo?'Per month':act?'Annualized / year':'Per year'} · household total</small></div>`;
  const anchor=bd.querySelector('.bd-bar');anchor.after(hero);
  const allocationBand=bd.querySelector('.ex-budget-answer');if(allocationBand)experienceFold(bd,[allocationBand],'Planned cash investing & retained equity','budget-invest-summary');
@@ -533,7 +650,7 @@ function experienceSpendingVisual(){
  head.after(selector);
  if(spendChartMode==='flow'){
    const scope=spendScopeMonths(closed,asOf,allMonths);
-   head.querySelector('h3').textContent='Where your money went';
+   head.querySelector('h3').textContent=experienceMoney(scope.reduce((n,m)=>n+(Number(m.expense)||0),0))+' spent';
    head.querySelector('p').textContent=period+' · recorded totals'+(_spendScope.kind==='year'&&scope.length<12?' · '+scope.length+' of 12 months with records':'');
    chart.querySelector('.so-spend-bars')?.remove();chart.querySelector('.ex-chart-caption')?.remove();
    selector.insertAdjacentHTML('afterend',flowPicture(flowActual(scope,rows),1));
@@ -548,7 +665,7 @@ function experienceSpendingVisual(){
  if(!views.some(([key])=>key===spendingStoryView))spendingStoryView='categories';
  const stage=document.createElement('section');stage.className='so-spending-stage';
  stage.innerHTML=`<div class="so-spending-toolbar"><div class="so-question-tabs" aria-label="Spending question">${views.map(([v,label])=>`<button aria-pressed="${spendingStoryView===v}" onclick="spendingStoryView='${v}';render()">${label}</button>`).join('')}</div><button type="button" class="so-catch-up" onclick="experienceCatchUp()" ${experienceCatchUpBusy?'disabled':''} aria-label="Catch up Monarch transactions">${experienceCatchUpBusy?'Catching up…':'↻ Catch up'}</button></div>`;
- w.querySelector('.ex-heading').after(stage);stage.append(section);section.hidden=spendingStoryView!=='categories';
+ w.prepend(stage);stage.append(section);section.hidden=spendingStoryView!=='categories';
  if(drift){stage.append(drift);drift.hidden=spendingStoryView!=='trend';drift.querySelector('h3').textContent='Is our spending rising?';}
  if(pace){stage.append(pace);pace.hidden=spendingStoryView!=='month';}
  const supporting=[...w.children].filter(n=>n!==stage&&!n.classList.contains('ex-heading'));
@@ -700,7 +817,7 @@ function experienceLocation(){
  if(!_planLoaded)return;
  const previous=document.getElementById('locationBar'),signature=JSON.stringify(P);
  if(previous&&locationComparisonCache.signature===signature)return;
- const wasOpen=previous?.querySelector('details')?.open;
+ const wasOpen=previous?.querySelector('details')?.open??true;
  const c=P.locationConfig||{},deal=c.mode==='deal',year=c.moveYear??P.homePurchaseYear??2031;
  const el=document.createElement('section');el.id='locationBar';el.className='ex-location-bar';
  const number=(label,key,value,suffix='',step=1)=>`<label>${label}<span><input type="number" aria-label="${label}" value="${Number(Number(value).toFixed(4))}" step="${step}" min="0" onchange="locationEdit('${key}',this.value)">${suffix}</span></label>`;
@@ -712,12 +829,30 @@ function experienceLocation(){
    locationComparisonCache={signature,result:{year:peak.yr,spending:peak.totEFull-other.totEFull,taxes:peak.tax-other.tax,wealth:nj.R.at(-1).netWorth-bk.R.at(-1).netWorth,end:nj.R.at(-1).yr}};
  }
  const impact=locationComparisonCache.result;
- el.innerHTML=`<div class="ex-location-top"><div><span class="ex-kicker">LONG-TERM HOME</span><strong>${deal?'Deal area, NJ':'Brooklyn, NY'}</strong><small>Same income cases · ${deal?'NJ costs from '+year:'Brooklyn costs'}</small></div><div class="ex-segments" aria-label="Long-term location"><button type="button" aria-pressed="${!deal}" onclick="locationSet('brooklyn')">Brooklyn</button><button type="button" aria-pressed="${deal}" onclick="locationSet('deal')">Deal, NJ</button></div></div>
- <details class="ex-location-settings" ${wasOpen?'open':''}><summary>Compare costs & adjust assumptions</summary><div class="ex-location-impact"><span>${impact.year} spending saved<strong>${experienceMoney(impact.spending)}/yr</strong></span><span>${impact.year} tax saved<strong>${experienceMoney(impact.taxes)}/yr</strong></span><span>${impact.end} wealth difference<strong>${experienceMoney(impact.wealth)}</strong></span></div><p>Savings show Brooklyn minus Deal; wealth difference shows Deal minus Brooklyn, in the selected income case. January 1 move; years before ${year} stay in Brooklyn. Home price, rent, mortgage, income and investment returns stay at the selected case’s inputs. These are modeled differences, not forecasts.</p>
+ const town=towns[c.municipality]||'Deal',name=experienceTown(c);
+ const panel=officeDialog('officeLocation','Long-term home');
+ const scroll=panel.scrollTop,focused=document.activeElement?.getAttribute('aria-label');
+ const fmtDelta=v=>(v>0?'+':v<0?'−':'')+experienceMoney(Math.abs(v));
+ let btn=document.getElementById('officeTown');
+ if(!btn){
+  btn=document.createElement('button');btn.id='officeTown';btn.className='ui-btn';
+  btn.onclick=()=>panel.showModal();
+  document.getElementById('caseControl').after(btn);
+ }
+ btn.textContent=name+' ▾';btn.setAttribute('aria-label','Long-term location · '+name);
+ el.innerHTML=`<div class="ex-location-top"><div class="ex-segments" aria-label="Long-term location"><button aria-pressed="${!deal}" onclick="locationSet('brooklyn')">Brooklyn</button><button aria-pressed="${deal}" onclick="locationSet('deal')">${town}, NJ</button></div></div>
+ <p>${deal?'NJ costs start in '+year+'.':'Brooklyn costs are active.'} Changes update this plan immediately.</p>
+ <details class="ex-location-settings" ${wasOpen?'open':''}><summary>Compare costs & adjust assumptions</summary>
+ <p>${town} minus Brooklyn · Same income case and housing inputs. January 1 move in ${year}.</p>
+ <div class="ex-location-impact"><span>${impact.year} spending<strong>${fmtDelta(-impact.spending)}</strong></span><span>${impact.year} taxes<strong>${fmtDelta(-impact.taxes)}</strong></span><span>${impact.end} total net worth<strong>${fmtDelta(impact.wealth)}</strong></span></div>
  <div class="ex-location-grid">${number('NJ move year','moveYear',year)}<label>Municipality<select aria-label="NJ municipality" onchange="locationEdit('municipality',this.value)">${[['deal','Deal borough'],['longBranch','Long Branch'],['westLongBranch','West Long Branch'],['ocean','Ocean Township']].map(([v,l])=>`<option value="${v}" ${(c.municipality||'deal')===v?'selected':''}>${l}</option>`).join('')}</select></label>${number('NJ property tax estimate','propertyTaxRate',(c.propertyTaxRate??NJ_PROPERTY_RATES[c.municipality||'deal'])*100,'%',.001)}${number('Tuition vs Brooklyn','tuitionFactor',(c.tuitionFactor??.5)*100,'%')}${number('Kid 1 childcare vs Brooklyn','childcareFactor',(c.childcareFactor??.9)*100,'%')}${factor('Groceries vs Brooklyn','groceries')}${factor('Dining vs Brooklyn','dining')}${factor('Shopping vs Brooklyn','shopping')}${factor('Clothing vs Brooklyn','clothing')}${factor('Vacations vs Brooklyn','vacations')}${factor('Auto expenses vs Brooklyn','auto')}${factor('Insurance vs Brooklyn','insurance')}${factor('Misc / household vs Brooklyn','misc')}${factor('Entertainment vs Brooklyn','entertainment')}${factor('Giving vs Brooklyn','charity')}${factor('Healthcare vs Brooklyn','medical')}${factor('Transit vs Brooklyn','transit')}${factor('Utilities vs Brooklyn','utilities')}${number('Extra car costs / month','autoMonthly',c.autoMonthly??600)}${number('Extra auto insurance / month','insuranceMonthly',c.insuranceMonthly??100)}${number('Extra commuting / month','commuteMonthly',c.commuteMonthly??200)}${number('Norm NY-source pay','normNySource',(c.normNySource??1)*100,'%')}${number('Nancy W-2 NY-source pay','nancyNySource',(c.nancyNySource??1)*100,'%')}${number('Nancy practice NY-source income','practiceNySource',(c.practiceNySource??0)*100,'%')}</div>
- <p>The tuition percentage is your planning assumption, not a verified Hillel fee schedule. Discounts are modeling judgments, not measured local household averages. The editable percentages above are relative to Brooklyn. Car / auto insurance / commuting allowances are additional, grow with inflation, and apply to modeled lines; an explicit budget rule replaces that line’s allowance. Housing, tuition, childcare and taxes are modeled separately. These are editable planning estimates, not measured local price indices. Amount edits in Deal are converted back to the shared Brooklyn baseline.</p><p>NJ tax uses the joint schedule, personal/dependent exemptions, 401(k) exclusion and property-tax deduction. NY-source compensation retains NY tax with a proportionally allocated, limited NJ credit (a planning approximation); no NYC resident tax after moving. NJ pretax benefits are treated as taxable. Capital-gain sales keep the planner’s simplified 20% federal + 3.8% NIIT convention plus NJ marginal tax. No mid-year residency, NJ payroll levies, school fees/busing, shore flood insurance or parcel-specific assessment is inferred.</p>
+ <p>The tuition percentage is your planning assumption, not a verified Hillel fee schedule. Discounts are modeling judgments, not measured local household averages. The editable percentages above are relative to Brooklyn. Car / auto insurance / commuting allowances are additional, grow with inflation, and apply to modeled lines; an explicit budget rule replaces that line’s allowance. Housing, tuition, childcare and taxes are modeled separately. These are editable planning estimates, not measured local price indices. Amount edits in NJ are converted back to the shared Brooklyn baseline.</p><p>NJ tax uses the joint schedule, personal/dependent exemptions, 401(k) exclusion and property-tax deduction. NY-source compensation retains NY tax with a proportionally allocated, limited NJ credit (a planning approximation); no NYC resident tax after moving. NJ pretax benefits are treated as taxable. Capital-gain sales keep the planner’s simplified 20% federal + 3.8% NIIT convention plus NJ marginal tax. No mid-year residency, NJ payroll levies, school fees/busing, shore flood insurance or parcel-specific assessment is inferred.</p>
  <p>Sources: <a href="https://www.nj.gov/treasury/taxation/pdf/current/njtaxratesch.pdf" target="_blank" rel="noopener">NJ income-tax schedule</a> · <a href="https://www.tax.ny.gov/pit/file/nonresident-faqs.htm" target="_blank" rel="noopener">NY sourcing rules</a> · <a href="https://www.nj.gov/treasury/taxation/njit14.shtml" target="_blank" rel="noopener">NJ credit</a> · <a href="https://www.nj.gov/treasury/taxation/pdf/lpt/gtr/2025taxrates.pdf" target="_blank" rel="noopener">2025 property-tax comparison</a>. Effective rates are planning proxies; enter a real property’s tax bill before making a purchase decision. NJ’s transfer fee is seller-paid under current law, so the buyer model excludes it and NYC mortgage recording tax.</p></details>`;
- if(previous)previous.replaceWith(el);else document.querySelector('.hdr')?.after(el);
+ if(previous)previous.replaceWith(el);else panel.append(el);
+ if(panel.open){
+  [...el.querySelectorAll('[aria-label]')].find(n=>n.getAttribute('aria-label')===focused)?.focus({preventScroll:true});
+  panel.scrollTop=scroll;
+ }
 }
 
 if(_planLoaded)render();

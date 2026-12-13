@@ -41,7 +41,7 @@ function renderDecisionRoom(R,host){
   };
   document.getElementById('summaries').innerHTML='';
   document.getElementById(_drHost).innerHTML=`<div class="decision-room">
-    <section class="dr-card" id="decisionLab"><div class="dr-section-head"><div><span class="dr-kicker">DECISIONS / WHAT-IF</span><h3>Nancy’s private practice</h3><p>Preview the work schedule and what it pays. Your plan stays intact.</p></div><button class="dr-secondary" onclick="decisionReset()">Reset preview</button></div>
+    <section class="dr-card" id="decisionLab"><div class="dr-section-head"><div><span class="dr-kicker">Practice preview</span><h3>Nancy’s private practice</h3><p>Preview the work schedule and what it pays. Your plan stays intact.</p></div><button class="dr-secondary" onclick="decisionReset()">Reset preview</button></div>
       <div class="dr-lab-layout"><div class="dr-sliders">
        <div id="drPracticeSummary" class="dr-practice-summary" aria-live="polite"></div>
        ${practiceFields.map(renderControl).join('')}
@@ -158,7 +158,7 @@ function decisionUpdatePreview(){
     </div>
     <div class="dr-year-presets" role="group" aria-label="Key years">${presets.map(x=>`<button type="button" id="drYear-${x.key}" onclick="decisionSelectYear(${x.year})" aria-pressed="${x.year===yr}">${x.label} · ${x.year}</button>`).join('')}</div>
     <div class="dr-impact-metrics" aria-label="${yr} impact">${impact('Annual cash flow',funding(a.current),funding(b.current))}${impact('Year-end net worth',wealth(a.current),wealth(b.current))}</div>
-    <p>${yr} · ${inflationView?P.planStartYear+' dollars':'future dollars'}. Cash flow is take-home pay (including vested stock) minus spending, excluding the down payment. Peak spending refers to the current plan.</p>
+    <p>${yr} · ${inflationView?P.planStartYear+' dollars':'future dollars'}. Net worth includes retirement. Cash flow is take-home pay (including vested stock) minus spending, excluding the down payment. Peak spending refers to the current plan.</p>
     <table class="dr-comparison"><thead><tr><th>Measure</th><th>Current</th><th>Preview</th><th>Change</th></tr></thead><tbody>
     ${rows.map(r=>r[0]==='head'
       ? `<tr class="dr-group"><th colspan="4">${decisionEsc(r[1])}</th></tr>`

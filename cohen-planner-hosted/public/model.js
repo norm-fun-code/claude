@@ -739,10 +739,12 @@ function run(p,rets,compiledGrants){
   const ssEngine=typeof module!=='undefined'&&module.exports?require('./social-security.js'):window.PlannerSS;
   const ssState=fi?ssEngine.create(p,fi):null;
   const R=[];
+  let carryingPrice=null;
   const grantLedger=grantEngine.active(p)?(compiledGrants||grantEngine.compile(p)):null;
   const simplePrices=p.stripeSimplified&&p.stripeGrants?.referenceTender>0?grantEngine.pricePath(p,sy-1,ey+1):null;
   for(let yr=sy;yr<=ey;yr++){
     const fiOn=!!fi&&yr>=fi.transitionYear;
+    const sharedReturn=fiOn&&Number.isFinite(fi.portfolioReturn);
     if(fiOn&&!privateUnlocked&&yr>=fi.privateLiquidityYear){
       privateUnlocked=true;
       privateTradable=otherAssets*fi.privateLiquidityPct;
@@ -787,7 +789,7 @@ function run(p,rets,compiledGrants){
       const nancyLate=nancyAge>=fi.nancyLateStart&&nancyAge<=fi.nancyLateEnd&&nancyAge>=fi.nancyStopAge-early&&nancyAge<fi.nancyDeathAge;
       normCash=normWorking?fi.normIncome*(1+fi.normGrowth)**years*earnings:normLate?fi.normLateIncome*(1+fi.normLateGrowth)**(normAge-fi.normLateStart)*earnings:0;
       // January 1 exit: unvested awards forfeit unless a documented annual continuation is entered.
-      normStock=Math.max(0,Number(fi.vests?.[yr]||0));eqYear=null;
+      normStock=sharedReturn?0:Math.max(0,Number(fi.vests?.[yr]||0));eqYear=null;
       if(fi.normType==='consulting'){fiNormOH=normCash>0?fi.consultingOverhead*(1+(p.expenseInflation||0))**years:0;fiNormSE=Math.max(0,normCash-fiNormOH);}
       nancyGross=nancyWorking?fi.nancyIncome*(1+fi.nancyGrowth)**years*earnings:nancyLate?fi.nancyLateIncome*(1+fi.nancyLateGrowth)**(nancyAge-fi.nancyLateStart)*earnings:0;nancyIsSolo=true;
       nancyOH=nancyGross>0?p.nancyPracticeOverhead:0;
@@ -868,9 +870,9 @@ function run(p,rets,compiledGrants){
     // it, and the whole year's vest cancels the stock withheld from it. What is left is the
     // year's own after-tax income — which is what it should be.
     const incFull=tax.net-normStockNet;
-    // rets[] (Monte Carlo) perturbs only the DIVERSIFIED portfolio. Stripe follows its own
-    // explicit return path — we have no basis for claiming to know its volatility.
-    const ordinaryRet=rets?rets[yIdx]:p.investReturn;
+    // A shared FI portfolio earns one return from January of the exit year.
+    // Simulation draws already incorporate the applicable year's mean.
+    const ordinaryRet=rets?rets[yIdx]:sharedReturn?fi.portfolioReturn:p.investReturn;
     const retFull=fiOn&&fi.stress==='downturn'&&yr===fi.transitionYear?-.30:ordinaryRet;
     // The opening balance already contains this year's market moves up to the observation
     // date, so only the remainder of the year may be compounded onto it. Compounded, not
@@ -1030,7 +1032,7 @@ function run(p,rets,compiledGrants){
     const divisors=[24.6,23.7,22.9,22,21.1,20.2,19.4,18.5,17.7,16.8,16,15.2,14.4,13.7,12.9,12.2,11.5,10.8,10.1,9.5,8.9,8.4,7.8,7.3,6.8,6.4];
     if(fiOn&&retAge>=75){fiRetDraw=Math.min(k401,k401Opening/divisors[Math.min(25,retAge-75)]);fiRetTax=fiRetDraw-retirementNet(fiRetDraw);k401-=fiRetDraw;}
     const netCash=surp-dpThis+fiRetDraw-fiRetTax;
-    const sr=grantLedger?grantLedger.prices[yr+1].tender/grantLedger.prices[yr].tender-1:simplePrices?simplePrices[yr+1].tender/simplePrices[yr].tender-1:stripeReturn(p,yIdx);
+    const sr=sharedReturn?fi.portfolioReturn:grantLedger?grantLedger.prices[yr+1].tender/grantLedger.prices[yr].tender-1:simplePrices?simplePrices[yr+1].tender/simplePrices[yr].tender-1:stripeReturn(p,yIdx);
     const gainsRate=locationCapitalGainsRate(p,tax,yr);
     const gp=1-p.costBasisPct,td=gp*gainsRate;
     // A negative balance is an unfunded shortfall, not a leveraged position. Compounding it
@@ -1047,7 +1049,10 @@ function run(p,rets,compiledGrants){
     const liquidityModule=typeof module!=='undefined'&&module.exports?require('./liquidity.js'):window.PlannerLiquidity;
     const marketNet=eqYear?eqYear.market*(1-vestRate):normStockNet;
     const vestByQuarter=eqYear?Array.from({length:4},(_,q)=>futureEvents.filter(e=>e.quarter===q+1).reduce((s,e)=>s+e.market*(1-vestRate),0)):null;
-    const markRate=yIdx>0?(grantLedger?grantLedger.prices[yr].tender/grantLedger.prices[yr-1].tender-1:simplePrices?simplePrices[yr].tender/simplePrices[yr-1].tender-1:0):0;
+    // In the unified FI view the last pre-exit carrying value is the opening
+    // balance. Replace the annual tender mark with portfolio growth exactly once.
+    // Keep tax lots and tender liquidity rules intact for actual sales.
+    const markRate=sharedReturn?ret:yIdx>0?(grantLedger?grantLedger.prices[yr].tender/grantLedger.prices[yr-1].tender-1:simplePrices?simplePrices[yr].tender/simplePrices[yr-1].tender-1:0):0;
     const stripeSalesBlocked=!!shock.stripeSalesBlocked||(fiOn&&fi.stress==='combined'&&yr<fi.transitionYear+2);
     const saleBudget=stripeSalesBlocked?0:liquidityModule.raisableInYear(yr,{heldValue:lotsValue(lots)*(1+markRate),vestPerQuarter:normStockNet/4,vestByQuarter},p);
     // Only the vests still AHEAD of the observation date are in play. The ones that already
@@ -1073,11 +1078,14 @@ function run(p,rets,compiledGrants){
     // The Feb-yr tender: everything carried in from last year is re-marked by LAST year's
     // return. Year 0 gets none — the opening balance is already the most recent mark, and
     // the next tender falls in the following row.
-    const marked=grantLedger?markRate:(yIdx>0?(simplePrices?simplePrices[yr].tender/simplePrices[yr-1].tender-1:stripeReturn(p,yIdx-1)):0);
+    const marked=sharedReturn?ret:grantLedger?markRate:(yIdx>0?(simplePrices?simplePrices[yr].tender/simplePrices[yr-1].tender-1:stripeReturn(p,yIdx-1)):0);
     const stripePreGrowth=lotsValue(lots);
     if(marked)for(const L of lots)L.v*=(1+marked);
     if(fiOn&&fi.stress==='combined'&&yr===fi.transitionYear)for(const L of lots)L.v*=.7;
     const stripeAppr=lotsValue(lots)-stripePreGrowth;
+    // A new assumed return changes the price of existing shares, never their count.
+    if(grantLedger)carryingPrice=sharedReturn&&carryingPrice&&stripeBegin>0
+      ?carryingPrice*lotsValue(lots)/stripeBegin:grantLedger.prices[yr].tender;
     // Everything reaching here is already remainder-only, so all of it is new equity. What
     // the opening balance was already carrying is reported separately, never re-added.
     const alreadyInOpening=marketNet-vestAvail;
@@ -1244,7 +1252,7 @@ function run(p,rets,compiledGrants){
       // grant on the offer letter and the shares in the portal disagree.
       sBeg:Math.round(stripeBegin),sNew:Math.round(marketNet),
       sIncomeNet:Math.round(normStockNet),sAvailable:Math.round(vestAvail),sTotalGainTax:Math.round(holdTax+newSaleTax),sNewSaleTax:Math.round(newSaleTax),sVestByQuarter:vestByQuarter,
-      qcaCash:Math.round(qcaCash),qcaNetQuarters:futureEvents?Array.from({length:4},(_,i)=>futureEvents.filter(e=>e.quarter===i+1).reduce((sum,e)=>sum+e.cash*(1-qcaRate),0)):null,sVestingShares:eqYear?.shares??null,sEndShares:grantLedger?stripeEnd/grantLedger.prices[yr].tender:null,
+      qcaCash:Math.round(qcaCash),qcaNetQuarters:futureEvents?Array.from({length:4},(_,i)=>futureEvents.filter(e=>e.quarter===i+1).reduce((sum,e)=>sum+e.cash*(1-qcaRate),0)):null,sVestingShares:eqYear?.shares??null,sEndShares:carryingPrice?stripeEnd/carryingPrice:null,
       sGrantDetails:eqYear||null,sGrantWarnings:grantLedger?.warnings||[],
       sGross:Math.round(normStock),sVestTax:Math.round(normStock-normStockNet),
       sVestRate:vestRate,sSold:Math.round(stripeSold),
@@ -1491,7 +1499,9 @@ function runMonteCarlo(p,trials=600,mode='lognormal'){
   // unlike the previous additive-normal draws which understated crash frequency and
   // overstated compounding (E[normal] = arithmetic mean ignores volatility drag).
   const logDrift=Math.log(1+mean)-0.5*vol*vol;
-  const drawRet=()=>Math.exp(randNorm(logDrift,vol))-1;
+  const shared=p.fiConfig?.enabled&&Number.isFinite(p.fiConfig.portfolioReturn);
+  const exitDrift=shared?Math.log1p(p.fiConfig.portfolioReturn)-.5*vol*vol:logDrift;
+  const drawRet=(_,i)=>Math.exp(randNorm(shared&&sy+i>=p.fiConfig.transitionYear?exitDrift:logDrift,vol))-1;
   const isHist=mode==='historical';
   const geomMean=isHist
     ? HIST_SP500_RETURNS.reduce((a,b)=>a*(1+b),1)**(1/HIST_SP500_RETURNS.length)-1

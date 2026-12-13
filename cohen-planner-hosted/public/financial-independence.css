@@ -65,3 +65,65 @@
 .fi-guardrail-help>strong{display:block;color:#244b32;font-size:13px;font-weight:750;line-height:1.4;margin-bottom:7px}
 .fi-guardrail-help>span{display:block}
 @media(max-width:680px){.fi-guardrails{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.fi-guardrail-button{width:100%;min-height:48px;padding:8px;font-size:10px;gap:6px;text-align:left}}
+
+/* The comparison is the primary FI view. The existing drills stay behind Advanced. */
+#fiRoot .fi-advanced[hidden],#fiRoot .fi-safety-details[hidden]{display:none!important}
+#fiRoot .fi-simple{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(260px,1fr);gap:16px;align-items:start}
+#fiRoot .fi-simple>*{min-width:0;grid-column:1/-1;margin:0}
+#fiRoot .fi-title h2{font:500 clamp(25px,2.3vw,34px)/1.24 var(--display);letter-spacing:-.7px}
+#fiRoot .fi-title p{margin:4px 0 0;font-size:12px}
+#fiRoot .fi-simple>h3{grid-column:1;grid-row:2;padding:24px 0}
+#fiRoot .fi-returns{grid-column:1;grid-row:2;padding:20px}
+#fiRoot .fi-simple-card{grid-column:2;grid-row:2;padding:20px}
+#fiRoot .fi-outcome{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:22px;color:#fff;background:var(--pine);border-radius:12px}
+#fiRoot .fi-outcome span,#fiRoot .fi-outcome small{display:block;color:#d6e8e1;font-size:12px}
+#fiRoot .fi-outcome>div:first-child span{color:var(--brass);font-weight:600}
+#fiRoot .fi-outcome h3,#fiRoot .fi-outcome strong{display:block;font:500 clamp(22px,2vw,30px)/1.22 var(--display);letter-spacing:-.5px;color:#fff;margin:6px 0}
+#fiRoot .fi-outcome p{margin:0;color:#d6e8e1;font-size:12px}
+#fiRoot .fi-rate-head,#fiRoot .fi-range{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#fiRoot .fi-rate-head h3{font:600 16px var(--body);margin:18px 0 12px}
+#fiRoot .fi-rates{display:flex;gap:8px}
+#fiRoot .fi-rates button{border:1px solid var(--bd);border-radius:10px;background:var(--s1);color:var(--tx);cursor:pointer;min-width:0;flex:1;padding:10px 6px;font:500 12px var(--body)}
+#fiRoot .fi-rates button[aria-pressed=true]{border-color:var(--rate);background:var(--s2);box-shadow:inset 0 0 0 1px var(--rate)}
+#fiRoot .fi-rates b{font-size:18px;display:block;color:var(--rate);margin:0 0 2px}
+#fiRoot .fi-rates b::before{content:'';display:inline-block;width:9px;height:9px;margin:0 6px 2px 0;border-radius:50%;background:currentColor}
+#fiRoot .fi-path{position:relative;height:clamp(215px,28vh,330px);margin-top:14px}
+#fiRoot .fi-range{font-size:12px;color:var(--t2)}
+#fiRoot .fi-range button,#fiRoot .fi-simple-reset{cursor:pointer;background:none;border:0;color:var(--link);font:600 13px var(--body);padding:9px 0}
+#fiRoot .fi-returns>p,#fiRoot .fi-simple-footnote{font-size:12px;line-height:1.55;margin:8px 0 0;color:var(--t2)}
+#fiRoot .fi-returns>small{font-size:11px;color:var(--t3)}
+#fiRoot .fi-simple-inputs{display:grid;grid-template-columns:1fr;gap:12px;margin-top:14px}
+#fiRoot .fi-simple-inputs label{display:block;font-size:13px;color:var(--t2);min-width:0;grid-column:auto}
+#fiRoot .fi-simple-inputs :is(input,select){width:100%;min-width:0;min-height:40px;padding:7px 10px;font:500 16px var(--body);margin:4px 0 0;border:1px solid var(--bd2);border-radius:8px;color:var(--tx);background:#fff}
+#fiRoot .fi-simple-actions{gap:6px}
+#fiRoot .fi-simple-actions button{width:100%}
+#fiRoot .fi-toggle{flex-shrink:0}
+#fiRoot .fi-simple-card-head h3{font:500 23px var(--display);margin:0}
+#fiRoot .fi-advanced .fi-answer{display:none}
+#fiRoot .fi-advanced .fi-trajectory-heading{display:none}
+@media(max-width:1060px){
+ #fiRoot .fi-simple{display:flex;flex-direction:column;gap:12px}
+ #fiRoot .fi-simple>*{width:100%}
+ #fiRoot .fi-simple-card{order:1}
+ #fiRoot .fi-safety-details{order:2}
+ #fiRoot .fi-simple-more,#fiRoot .fi-advanced{order:3}
+ #fiRoot .fi-simple-inputs{grid-template-columns:1fr 1fr}
+ #fiRoot .fi-simple-inputs label:nth-child(4){grid-column:1/-1;grid-row:3}
+}
+@media(max-width:600px){
+ #fiRoot .fi-title{align-items:center;gap:8px}
+ #fiRoot .fi-title h2{font-size:23px}
+ #fiRoot .fi-title p{display:none}
+ #fiRoot .fi-title .fi-toggle{font-size:12px;padding:6px 9px;min-height:38px}
+ #fiRoot .fi-returns,#fiRoot .fi-simple-card{padding:14px}
+ #fiRoot .fi-outcome{display:block;padding:15px}
+ #fiRoot .fi-outcome>div+div{border-top:1px solid #ffffff35;margin-top:10px;padding-top:8px;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center}
+ #fiRoot .fi-outcome strong{font:600 15px var(--body);margin:0}
+ #fiRoot .fi-outcome small{flex-basis:100%}
+ #fiRoot .fi-rates{gap:5px}
+ #fiRoot .fi-rates button{font-size:11px;padding:7px 2px}
+ #fiRoot .fi-rates b{font-size:16px}
+ #fiRoot .fi-rates b::before{width:6px;height:6px;margin-right:4px}
+ #fiRoot .fi-simple-inputs label{display:flex;flex-direction:column;justify-content:flex-end}
+ #fiRoot .fi-path{height:185px}
+}

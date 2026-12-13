@@ -40,7 +40,7 @@
 <script src="/rent-buy.js"></script>
 <script src="/decision-room.js"></script>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Lora:wght@400;500&family=Inter:wght@400;500;600;700;800;900&display=swap');
 *{margin:0;padding:0;box-sizing:border-box}
 :root{
   --bg:#f6f9fc;
@@ -1059,7 +1059,7 @@ function _updateChart(datasets,labels){
 // through this or it silently disagrees with the ones that do: the Trajectory tab honoured
 // `inflationView` and the cockpit did not, so with the toggle on the same plan read 2.6x
 // apart by 2058 — purely because one chart was in real dollars and the other in nominal.
-function deflate(v,yr){if(!inflationView)return v;const sy=P.planStartYear||2026;return v/Math.pow(1+(P.expenseInflation||.03),yr-sy)}
+function deflate(v,yr){if(!inflationView)return v;const sy=P.planStartYear||2026;return v/Math.pow(1+(P.expenseInflation??.03),yr-sy)}
 function deflK(v,yr){return Math.round(deflate(v,yr)/1000)}
 // A whole projection row in today's purchasing power: every dollar figure scaled by the same factor,
 // rates and counts left alone. The table and its expense breakdown read this when Real $ is on, so the
@@ -1319,7 +1319,7 @@ function renderSnapshotBar(){
   // Snapshots are overlays for the net-worth chart, so the chips live above that chart and
   // nowhere else; on every other screen they were a row of tiny labels about something not shown.
   if(!snapshots.length||activeTab!=='projection'||_projView!=='nw'){el.innerHTML='';return}
-  let h='<div class="snap-bar"><span style="font-size:7px;color:var(--t3);font-weight:600">📸 SNAPSHOTS:</span>';
+  let h='<div class="snap-bar"><span style="font-size:7px;color:var(--t3);font-weight:600">SNAPSHOTS</span>';
   [...snapshots].sort((a,b)=>new Date(a.created_at)-new Date(b.created_at)).forEach(s=>{
     const sum=s.summary||{};const isA=overlaySnapId===s.id;
     h+=`<div class="snap-chip ${isA?'active':''}" onclick="toggleOverlaySnap('${s.id}')" title="NW @2058: ${sum.finalNW?fmt(sum.finalNW):'—'} · click to ${isA?'hide':'overlay on chart'}">${advEscape(s.label)}${isA?' ✓':''}<span class="x" onclick="event.stopPropagation();deleteSnapshot('${s.id}')">✕</span></div>`;
@@ -1436,12 +1436,12 @@ function buildControls(){
       </div>
     </div>`;
   };
-  const ST=(label,key,body)=>{const c=_collapsedSections.has(key);return`<div class="st" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;user-select:none" onclick="toggleSection('${key}')"><span>${label}</span><span style="font-size:9px;color:var(--t3);opacity:.6">${c?'▶':'▼'}</span></div>${c?'':body}`};
+  const ST=(label,key,body)=>{label=label.replace(/^[^\p{L}\p{N}]+/u,'');const c=_collapsedSections.has(key);return`<div class="st" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;user-select:none" onclick="toggleSection('${key}')"><span>${label}</span><span style="font-size:9px;color:var(--t3);opacity:.6">${c?'▶':'▼'}</span></div>${c?'':body}`};
   const sy=P.planStartYear||2026;
   // Each section's body is kept by name. Inputs now assembles only the sections that belong to it;
   // Budget and Stripe pull theirs from here, so a control has one definition wherever it is shown.
   const bodies={};
-  let h=`<div style="font-size:10px;font-weight:700;margin-bottom:8px">⚙️ Parameters</div>`;
+  let h='';
   // Kids
   const birthKeys=['kid1Birth','kid2Birth','kid3Birth','kid4Birth'];
   const savedBirths=birthKeys.map(k=>Number(P[k])).filter(y=>Number.isInteger(y)&&y>0);
@@ -2268,7 +2268,7 @@ function renderPlanView({R,tT,tC,tTx,tS,dp,mm}){
     const hasOther=R.some(r=>(r.otherInc||0)>0);
     const cols=['Year','Norm cash','Norm stock','Norm total','Nancy','Gross',...(hasOther?['Retirement & SS']:[]),'Income & payroll tax','Investment sales tax',...(hasOther?['Retirement draw tax']:[]),'Total projected tax','Eff%',
       'Take-home','Expenses','Net income flow','Cash take-home','Net cash flow',
-      'Stripe sold','Stripe kept','Liquid','Stripe eq','Home eq','NW ex-retirement'];
+      'Stripe sold','Stripe kept','Liquid','Stripe eq','Home eq',cockpitExRet?'NW ex-retirement':'Total net worth'];
     const FLOW_START=new Set(['Take-home','Cash take-home','Stripe sold']);
     // Every row is a WHOLE calendar year, the first one included. The engine still opens
     // partway through it — the months before the observation date are already in the opening
@@ -2278,9 +2278,9 @@ function renderPlanView({R,tT,tC,tTx,tS,dp,mm}){
     // changes is the year-end BALANCES beside them, and that is what the note now says.
     const stubRow=R.find(r=>r.stubFrac!=null&&r.stubFrac<1);
     const stubPct=stubRow?Math.round(stubRow.stubFrac*100):0;
-    const openNote=' · click any Expenses figure to see what makes it up · hover a figure for how it is worked out';
+    const openNote=' · click any Expenses figure to see what makes it up · select a year to highlight its row';
     const stubNote=stubRow?` · <strong>${stubRow.yr} is shown as a full year</strong>, like every row. Your plan opened ${advEscape(String(P.observedOn||'').slice(0,10)||'partway through it')}, so that year's closing balances grow from only the ${stubPct}% after that date — the months before it are already inside your opening balances.`:'';
-    ca.innerHTML=`<div class="polish-table-note">Year-end projections · ${inflationView?`<strong>today's dollars</strong> (${P.planStartYear||2026} purchasing power)`:'future dollars'} · scroll for all columns · net worth excludes retirement${openNote}${stubNote}</div><div class="tw polish-year-table" tabindex="0" aria-label="Annual projection details"><table><thead><tr>${cols.map(x=>`<th${FLOW_START.has(x)?' class="flow-start"':''}>${x}</th>`).join('')}</tr></thead><tbody>${R.map(r0=>{
+    ca.innerHTML=`<div class="polish-table-note">Year-end projections · ${inflationView?`<strong>today's dollars</strong> (${P.planStartYear||2026} purchasing power)`:'future dollars'} · scroll for all columns · net worth ${cockpitExRet?'excludes':'includes'} retirement${openNote}${stubNote}</div><div class="tw polish-year-table" tabindex="0" aria-label="Annual projection details"><table><thead><tr>${cols.map(x=>`<th${FLOW_START.has(x)?' class="flow-start"':''}>${x}</th>`).join('')}</tr></thead><tbody>${R.map(r0=>{
       const r=deflateRow(r0);
       const bg=P.housingMode!=='rent'&&r.yr===P.homePurchaseYear?'rgba(191,105,0,.06)':r.tu>150000?'rgba(205,61,100,.04)':'';
       const dash=v=>v>0?fmt(v):'—';
@@ -2313,7 +2313,7 @@ function renderPlanView({R,tT,tC,tTx,tS,dp,mm}){
         `<td style="color:var(--b)">${fmt(r.liq)}</td>`+
         `<td style="color:var(--link);font-weight:600">${dash(r.sEnd)}</td>`+
         `<td style="color:var(--p)">${dash(r.eq)}</td>`+
-        `<td style="color:var(--g);font-weight:600">${fmt(r.nw)}</td>`+
+        `<td style="color:var(--g);font-weight:600">${fmt(cpNw(r))}</td>`+
       `</tr>`+(open?expDetailRow(r,cols.length,stub):'')}).join('')}</tbody></table></div>`;return}
   if(!reuseChart)ca.innerHTML='<canvas id="cv" style="height:300px"></canvas>';
   const ctx=document.getElementById('cv').getContext('2d');const opts=chartOpts();
@@ -2372,18 +2372,18 @@ function renderPlanView({R,tT,tC,tTx,tS,dp,mm}){
     const ds=[
       {label:'Net worth ex-retirement'+(inflationView?' (real)':''),
        data:[startNwK-Math.round(Math.abs(Number(P.k401Start||0))/1000),...R.map(r=>deflK(r.nw,r.yr))],
-       borderColor:'#7ae3c3',backgroundColor:_areaGrad('#7ae3c3',.20,0),fill:true,tension:.35,
-       pointRadius:0,pointHoverRadius:5,pointBackgroundColor:'#7ae3c3',pointBorderColor:'#fff',
+       borderColor:'#126550',backgroundColor:_areaGrad('#126550',.20,0),fill:true,tension:.35,
+       pointRadius:0,pointHoverRadius:5,pointBackgroundColor:'#126550',pointBorderColor:'#fff',
        borderWidth:2.5,borderCapStyle:'round'},
       {label:'Total net worth'+(inflationView?' (real)':''),
        data:[startNwK,...R.map(r=>deflK(r.netWorth,r.yr))],
-       borderColor:'#b6a8ff',backgroundColor:'transparent',fill:false,tension:.35,
-       pointRadius:0,pointHoverRadius:5,pointBackgroundColor:'#b6a8ff',pointBorderColor:'#fff',
+       borderColor:'#8f6931',backgroundColor:'transparent',fill:false,tension:.35,
+       pointRadius:0,pointHoverRadius:5,pointBackgroundColor:'#8f6931',pointBorderColor:'#fff',
        borderWidth:2,borderCapStyle:'round'},
       {label:'Home equity'+(inflationView?' (real)':''),
        data:[0,...R.map(r=>deflK(r.eq,r.yr))],
-       borderColor:'#78b7ef',fill:false,tension:.35,pointRadius:0,pointHoverRadius:5,
-       pointBackgroundColor:'#78b7ef',pointBorderColor:'#fff',borderWidth:1.5,borderDash:[4,3]},
+       borderColor:'#477899',fill:false,tension:.35,pointRadius:0,pointHoverRadius:5,
+       pointBackgroundColor:'#477899',pointBorderColor:'#fff',borderWidth:1.5,borderDash:[4,3]},
     ];
     if(_stressMode){
       const bear=run({...P,investReturn:Math.max(.02,P.investReturn-.02),expenseInflation:Math.min(.06,P.expenseInflation+.01)});
@@ -2395,7 +2395,7 @@ function renderPlanView({R,tT,tC,tTx,tS,dp,mm}){
     }
     if(_bandMode){
       if(_cachedBand&&_cachedBand.sig===_bandParamSig()){
-        const{p10,p50,p90}=_cachedBand.band;const toK=v=>Math.round(v/1000);
+        const{p10,p50,p90}=_cachedBand.band;const toK=(v,i)=>deflK(v,R[i].yr);
         const src=_cachedBand.mode==='historical'?'historical':'synthetic';
         ds.push({label:`P90 upside (${src})`,data:[startNwK,...p90.map(toK)],borderColor:'rgba(26,135,84,.55)',backgroundColor:'rgba(99,91,255,.06)',fill:'+2',tension:.3,pointRadius:0,borderWidth:1.3,borderDash:[2,2]});
         ds.push({label:'P50 median',data:[startNwK,...p50.map(toK)],borderColor:'rgba(10,37,64,.55)',fill:false,tension:.3,pointRadius:0,borderWidth:1.5,borderDash:[5,3]});
@@ -2448,13 +2448,13 @@ function renderPlanView({R,tT,tC,tTx,tS,dp,mm}){
       // Bars are net flow against TOTAL after-tax pay — the honest "did the year pay for
       // itself". The cash-pay-only line sits behind it so the vest's contribution is still
       // visible, but it no longer masquerades as the household's cash flow.
-      const dsCF=[{label:'Net flow (all income)',data:R.map(r=>Math.round(r.flow/1000)),backgroundColor:R.map(r=>r.flow>=0?'rgba(26,135,84,.78)':'rgba(205,61,100,.78)'),borderRadius:4,borderSkipped:false,maxBarThickness:26},
-        {label:'Cash pay only',data:R.map(r=>Math.round(r.surp/1000)),type:'line',borderColor:'#8898aa',borderDash:[5,4],fill:false,tension:.3,pointRadius:0,borderWidth:1.5}];
-      if(compareMode)scenarios.forEach(s=>{dsCF.push({label:s.name,data:s.results.R.map(r=>Math.round(r.flow/1000)),type:'line',borderColor:s.color,fill:false,tension:.3,pointRadius:2,pointBackgroundColor:s.color,borderWidth:3})});
-      if(!reuseChart||!_updateChart(dsCF,labels))charts.main=new Chart(ctx,{type:'bar',data:{labels,datasets:dsCF},options:opts});
+      const dsCF=[{label:'Net flow (all income)',data:R.map(r=>deflK(r.flowFull,r.yr)),backgroundColor:R.map(r=>r.flowFull>=0?'rgba(26,135,84,.78)':'rgba(205,61,100,.78)'),borderRadius:4,borderSkipped:false,maxBarThickness:26},
+        {label:'Cash pay only',data:R.map(r=>deflK(r.incFull-r.totEFull,r.yr)),type:'line',borderColor:'#8898aa',borderDash:[5,4],fill:false,tension:.3,pointRadius:0,borderWidth:1.5}];
+      if(compareMode)scenarios.forEach(s=>{dsCF.push({label:s.name,data:s.results.R.map(r=>deflK(r.flowFull,r.yr)),type:'line',borderColor:s.color,fill:false,tension:.3,pointRadius:2,pointBackgroundColor:s.color,borderWidth:3})});
+      if(!reuseChart||!_updateChart(dsCF,labels))charts.main=new Chart(ctx,{type:'bar',plugins:[],data:{labels,datasets:dsCF},options:opts});
     } else {
-      const dsInc=[{label:'Norm Gross',data:R.map(r=>Math.round(r.normG/1000)),backgroundColor:_barGrad('#0073e6',.85,.5),borderRadius:4,borderSkipped:false},{label:'Nancy Gross',data:R.map(r=>Math.round(r.nancyG/1000)),backgroundColor:_barGrad('#7c3aed',.85,.5),borderRadius:4,borderSkipped:false},{label:'Tax',data:R.map(r=>-Math.round(r.tax/1000)),backgroundColor:_barGrad('#cd3d64',.7,.4),borderRadius:4,borderSkipped:false}];
-      if(!reuseChart||!_updateChart(dsInc,labels))charts.main=new Chart(ctx,{type:'bar',data:{labels,datasets:dsInc},options:{...opts,scales:{x:{stacked:true,...opts.scales.x},y:{stacked:true,...opts.scales.y,ticks:{...opts.scales.y.ticks,callback:v=>fmtK(v)}}}}});
+      const dsInc=[{label:'Norm Gross',data:R.map(r=>deflK(r.normG,r.yr)),backgroundColor:_barGrad('#0073e6',.85,.5),borderRadius:4,borderSkipped:false},{label:'Nancy Gross',data:R.map(r=>deflK(r.nancyG,r.yr)),backgroundColor:_barGrad('#7c3aed',.85,.5),borderRadius:4,borderSkipped:false},{label:'Tax',data:R.map(r=>-deflK(r.tax,r.yr)),backgroundColor:_barGrad('#cd3d64',.7,.4),borderRadius:4,borderSkipped:false}];
+      if(!reuseChart||!_updateChart(dsInc,labels))charts.main=new Chart(ctx,{type:'bar',plugins:[],data:{labels,datasets:dsInc},options:{...opts,scales:{x:{stacked:true,...opts.scales.x},y:{stacked:true,...opts.scales.y,ticks:{...opts.scales.y.ticks,callback:v=>fmtK(v)}}}}});
     }
   }
   document.getElementById('summaries').innerHTML=(activeTab==='projection'&&_projView==='nw'?riskFoldHtml():'')+`<details class="polish-fold refine-fold"><summary>Projection assumptions</summary><p>All charts use the same saved income, tax, housing and family-cost inputs. Use Inputs to adjust them, or inspect the annual table for exact amounts.</p><button class="ui-btn" onclick="setSubView('table')">Open annual table →</button></details>`;
@@ -2484,6 +2484,15 @@ function setStripeObserved(v){
 // concentrated the household has become as a result.
 function renderStripeTab(R,P){
   if(stripeWorkspace!=='overview'){renderStripeWorkspace(R);return;}
+  // The forward figure for December before exit uses the next year's FI mark.
+  if(P.fiConfig?.enabled&&Number.isFinite(P.fiConfig.portfolioReturn)){
+    R=R.map((r,i)=>{
+      const next=R[i+1];
+      if(!next?.fiActive)return r;
+      const haircut=P.fiConfig.stress==='combined'&&next.yr===P.fiConfig.transitionYear ? .7 : 1;
+      return {...r,sRate:(1+next.sMarked)*haircut-1};
+    });
+  }
   const ca=document.getElementById('chartArea');
   const sy=P.planStartYear||2026;
   const yr=(_stripeYear&&R.some(r=>r.yr===_stripeYear))?_stripeYear:sy;
@@ -2492,6 +2501,8 @@ function renderStripeTab(R,P){
   const tot=R.reduce((a,r)=>({n:a.n+r.sNew,s:a.s+r.sSold,k:a.k+r.sRet,h:a.h+(r.sHold||0),gt:a.gt+(r.sTotalGainTax??r.sGainTax??0)}),{n:0,s:0,k:0,h:0,gt:0});
   const basis=last.sBasis,appr=last.sEnd-basis;
   const V='#6772e5';
+  const stripeBase=cockpitExRet?row.nw:row.netWorth;
+  const stripeWeight=stripeBase>0?row.sEnd/stripeBase:null;
   const hasAny=tot.n>0||(P.startingStripeEquity||0)>0;
 
   // Waterfall proportions for the selected year
@@ -2552,10 +2563,10 @@ function renderStripeTab(R,P){
       <strong class="ui-num">${UI.money(row.sBeg)}</strong>
       <small>${yr>sy?'carried in from '+(yr-1):'at the '+obsLabel+' mark'}</small>
     </div>
-    <div class="sq-figure"${row.sPct>0.5?' data-tone="warn"':''}>
-      <span class="ui-eyebrow">Share of net worth</span>
-      <strong class="ui-num">${UI.pct(row.sPct,0)}</strong>
-      <small>${UI.money(row.sEnd)} of ${UI.money(row.nw)}${row.sPct>0.5?' · one company, most of your wealth':''}</small>
+    <div class="sq-figure"${stripeWeight>0.5?' data-tone="warn"':''}>
+      <span class="ui-eyebrow">Dec ${yr} · projected share of net worth</span>
+      <strong class="ui-num">${stripeWeight===null?'—':UI.pct(stripeWeight,0)}</strong>
+      <small>${UI.money(row.sEnd)} of ${UI.money(stripeBase)} · ${cockpitExRet?'excl.':'incl.'} retirement</small>
     </div>
     ${(()=>{
       // sEnd is the position at THIS February's mark: the year's vests have landed and any
@@ -2565,7 +2576,7 @@ function renderStripeTab(R,P){
       // pre-bump number under a post-bump caption.
       const next=Math.round(row.sEnd*(1+row.sRate));
       return `<div class="sq-figure">
-      <span class="ui-eyebrow">At the next tender</span>
+      <span class="ui-eyebrow">${P.fiConfig?.enabled&&yr+1>=P.fiConfig.transitionYear&&P.fiConfig.portfolioReturn!=null?'Next year · before sales':'At the next tender · Feb '+(yr+1)}</span>
       <strong class="ui-num">${UI.money(next)}</strong>
     </div>`;})()}
   </section>`;
@@ -2970,7 +2981,7 @@ function renderWatchTab(R,P){
   // Every screen opens the same way: eyebrow, headline, actions.
   h+=`<header class="ui-head ui-rise"><div>
       <span class="ui-eyebrow">SIGNALS / REVIEW</span>
-      <h2>${_inboxError?'The checks could not run.':(_inbox.counts.open?'What needs you.':'Nothing needs you.')}</h2>
+      <h2>${_inboxError?'The checks could not run.':(_inbox.counts.open?'Watchlist':'No open alerts')}</h2>
     </div><div class="ui-head-actions">
       <button class="ui-btn" onclick="loadInbox(true)">${UI.icon('clock')}Re-check</button>
     </div></header>`;
@@ -2984,26 +2995,27 @@ function renderWatchTab(R,P){
   }
 
   const d=_inbox;
-  const complete=(d.notChecked||[]).length===0&&(d.checksThatFailed||[]).length===0;
+  const missing=(d.notChecked||[]).length,failed=(d.checksThatFailed||[]).length;
+  const complete=!missing&&!failed&&d.checksRun===d.checksTotal;
 
   // Coverage first, before any finding — what ran, when, and how completely.
   h+=`<div class="wl-coverage ui-rise ui-rise-2">
-    <span>${d.checksRun} of ${d.checksTotal} checks ran</span>
+    <span>${d.checksRun} of ${d.checksTotal} checks ran${missing?' · data gaps':''}</span>
     <span>${d.counts.open} open${d.counts.suppressed?` · ${d.counts.suppressed} silenced`:''}</span>
     <span title="${advEscape(PlannerTime.formatTime(d.generatedAt))}">${Number.isFinite(Date.parse(d.generatedAt))?PlannerTime.formatTime(d.generatedAt,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'Update time unavailable'}</span>
   </div>`;
   if(!complete)h+=`<div class="wl-banner" data-tone="warning">
-      <p><strong>This is a partial picture.</strong> Some checks could not run, so the areas below are unexamined rather than clear.</p></div>`;
+      <p><strong>This is a partial picture.</strong> ${missing?'Missing inputs limited coverage. Review the data gaps below.':''} ${failed||d.checksRun<d.checksTotal?'Some checks could not run.':''}</p></div>`;
 
   // Priorities — at most three, by construction.
   if(d.priorities.length){
-    h+=`<section class="ui-rise ui-rise-3"><span class="ui-eyebrow">Needs your attention</span>
+    h+=`<section class="ui-rise ui-rise-3">
       ${d.priorities.map(alertCard).join('')}</section>`;
   } else {
     h+=`<div class="wl-banner ui-rise ui-rise-3" data-tone="${complete?'clear':'warning'}">
       <p><strong>${complete?'Nothing needs attention.':'Nothing found in the checks that ran.'}</strong> ${complete
         ?`All ${d.checksTotal} checks ran and none found a condition worth raising.`
-        :`${d.checksRun} of ${d.checksTotal} checks ran and found nothing. The rest could not run — see below.`}</p></div>`;
+        :`${d.checksRun} of ${d.checksTotal} checks ran and found nothing. See the coverage details below.`}</p></div>`;
   }
 
   if(d.more&&d.more.length){
@@ -3123,7 +3135,7 @@ function renderOverviewTab(R,P){
     // which is the one place they are stated, on the one basis. Repeating them here, with their own copy
     // of the retirement switch, was a second opinion waiting to disagree. This screen is the accounts
     // behind them.
-    h+=`<p class="spend-caption" style="margin:0">Net worth, what you can reach today, Stripe and retirement are on the <a href="#" onclick="event.preventDefault();setTab('cockpit')">Cockpit</a>. These are the accounts behind them${d.asOf?`, read ${PlannerTime.formatDate(d.asOf,{month:'short',day:'numeric'})}`:''}.</p>`;
+    h+=`<p class="spend-caption" style="margin:0">Accounts behind your <a href="#" onclick="event.preventDefault();setTab('cockpit')">Overview</a>${d.asOf?`, read ${PlannerTime.formatDate(d.asOf,{month:'short',day:'numeric'})}`:''}.</p>`;
 
     // ── Anything unknown, said out loud ──
     if((sum.unknownBalance||[]).length){
@@ -4608,6 +4620,7 @@ function renderSpendingTab(R,P){
 }
 
 
+let portfolioIncludeStripe=true;
 function renderPortfolioTab(R,P){
   const ca=document.getElementById('chartArea');
   destroyCharts();
@@ -4654,7 +4667,8 @@ function renderPortfolioTab(R,P){
 
   // Stripe account from Monarch accounts list
   const stripeAcct=monarchAccounts.find(a=>a.name.toLowerCase().includes('stripe'));
-  const stripeBalance=stripeAcct&&stripeAcct.balance>0?stripeAcct.balance:0;
+  const canIncludeStripe=stripeAcct&&stripeAcct.balance>0;
+  const stripeBalance=portfolioIncludeStripe&&canIncludeStripe?Number(stripeAcct.balance):0;
 
   // Donut data — top 8 holdings + Stripe (if present) + Other
   const maxHoldings=stripeBalance>0?8:9;
@@ -4713,7 +4727,8 @@ function renderPortfolioTab(R,P){
 
   ca.innerHTML=`<div style="padding:2px">
   <div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:6px">
-    <div style="font-size:13px;font-weight:700;color:var(--tx)">Portfolio · Holdings</div>
+    <div style="font-size:13px;font-weight:700;color:var(--tx)">Holdings</div>
+    ${canIncludeStripe?`<label class="office-check"><input type="checkbox" ${portfolioIncludeStripe?'checked':''} onchange="portfolioIncludeStripe=this.checked;render()"> Include Stripe</label>`:''}
     <div style="display:flex;gap:4px;align-items:center">
       <span style="font-size:9px;color:var(--t3);margin-right:4px">Period:</span>${periodBtns}
     </div>
@@ -4722,7 +4737,7 @@ function renderPortfolioTab(R,P){
   ${inv.warning||inv.stale?`<div role="status" class="glass-card" style="padding:12px;margin-bottom:12px;color:var(--a)">${advEscape(inv.warning||'Showing the last saved holdings.')} Observed ${advEscape(PlannerTime.formatTime(inv.asOf))}.</div>`:''}
   <div class="pf-kpis pf-summary">
     ${[
-      {l:'Total Value',v:fmt(totalVal),s:'investment portfolio',c:'var(--accent)'},
+      {l:'Total Value',v:fmt(donutTotal),s:stripeBalance?'Includes Stripe · returns exclude Stripe':'Excludes Stripe',c:'var(--accent)'},
       {l:periodLabel,v:signFmt(inv.periodChange),s:periodSub,c:colorPct(inv.periodChange)},
       {l:'All-time Return',v:signFmt(inv.allTimeChange),s:Number.isFinite(inv.allTimePct)?signPct(inv.allTimePct)+' vs cost basis':'Cost basis unavailable',c:colorPct(inv.allTimeChange||0)},
 
@@ -4734,9 +4749,9 @@ function renderPortfolioTab(R,P){
     <div class="pf-mix-key">${mixSeries.map(([lb,v,col])=>`<div><span class="portfolio-holding-swatch" style="background:${col}"></span><span>${lb}</span><strong>${fmt(v)}</strong></div>`).join('')}</div>
   </details>`:''}
 
-  <div class="pf-split">
+  <div class="pf-split ${inv.topGainers?.length||inv.topLosers?.length?'':'office-single'}">
     <div class="glass-card" style="padding:14px">
-      <div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--t3);margin-bottom:10px">Allocation by Holding</div>
+      <div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--t3);margin-bottom:10px">Allocation by holding · ${fmt(donutTotal)}</div>
       <div style="height:250px;position:relative"><canvas id="portfolioDonut"></canvas></div><div id="portfolioHoldingLegend" class="portfolio-holding-legend" aria-label="Allocation by holding details"></div>
     </div>
     <div class="glass-card" style="padding:14px">
@@ -4811,25 +4826,25 @@ function renderPortfolioTab(R,P){
     // slice is normal allocation, not single-stock risk, so it's tracked separately.
     const isDiversified=h=>h.securityType==='etf'||h.securityType==='mutual_fund';
     const topFund=holdings.find(isDiversified);
-    const topFundPct=totalVal>0&&topFund?(topFund.value/totalVal*100):0;
+    const topFundPct=donutTotal>0&&topFund?(topFund.value/donutTotal*100):0;
     if(topFund&&topFundPct>15)observations.push({c:'var(--t2)',t:`${topFund.ticker} (diversified fund) is ${topFundPct.toFixed(0)}% of portfolio — broad-market exposure, not single-stock risk.`});
 
     const singleNames=holdings.filter(h=>!isDiversified(h)&&h.securityType!=='cash');
     const topSingle=singleNames[0];
-    const topSinglePct=totalVal>0&&topSingle?(topSingle.value/totalVal*100):0;
+    const topSinglePct=donutTotal>0&&topSingle?(topSingle.value/donutTotal*100):0;
     if(topSingle){
       if(topSinglePct>25)flags.push({c:'var(--a)',t:`⚠ ${topSingle.ticker} is ${topSinglePct.toFixed(0)}% of portfolio — heavy single-stock concentration.`});
       else observations.push({c:'var(--g)',t:`✓ Largest single-stock position (${topSingle.ticker}) is ${topSinglePct.toFixed(0)}% — concentration is manageable.`});
     }
 
     const top3Single=singleNames.slice(0,3);
-    const top3SinglePct=totalVal>0?top3Single.reduce((s,h)=>s+h.value,0)/totalVal*100:0;
+    const top3SinglePct=donutTotal>0?top3Single.reduce((s,h)=>s+h.value,0)/donutTotal*100:0;
     if(top3SinglePct>40)flags.push({c:'var(--a)',t:`Top 3 single-stock positions (${top3Single.map(h=>h.ticker).join(', ')}) = ${top3SinglePct.toFixed(0)}% of portfolio.`});
 
     // Cash drag
     const cashHoldings=holdings.filter(h=>h.securityType==='cash');
     const cashVal=cashHoldings.reduce((s,h)=>s+h.value,0);
-    const cashPct=totalVal>0?cashVal/totalVal*100:0;
+    const cashPct=donutTotal>0?cashVal/donutTotal*100:0;
     if(cashPct>12)flags.push({c:'var(--r)',t:`Cash is ${cashPct.toFixed(0)}% of investment portfolio — potential drag on long-run returns.`});
     else if(cashPct>0)observations.push({c:'var(--t2)',t:`Cash position: ${cashPct.toFixed(0)}% — within normal range.`});
 
@@ -5027,7 +5042,7 @@ function renderRentBuyTab(R,P,host){
 
   // ── Over time ──
   h+=`<div class="glass-card" style="padding:16px 18px">
-    <div style="${lbl};margin-bottom:8px">${cash?'Cash spent, cumulative':'Net worth, renting vs buying'}</div>
+    <div style="${lbl};margin-bottom:8px">${cash?'Cash spent, cumulative':'Total net worth, renting vs buying'}</div>
     <div style="position:relative;height:280px"><canvas id="rbChart" aria-label="${cash?'Cumulative cash spent renting and buying':'Net worth renting and buying'} by year"></canvas></div>
   </div>`;
 
@@ -5825,7 +5840,8 @@ function renderCompareTab(R,P){
     {sep:true,label:'Risk'},
     {label:'Liquid Floor',get:(r,p)=>Math.min(...r.R.map(x=>x.liq)),fmt:fmt,b:1},
     {label:'Years Drawing On Savings',get:(r,p)=>r.drawYears,fmt:n=>n+' yrs',b:-1},
-    {label:'Worst Year Net Flow',get:(r,p)=>Math.min(...r.R.map(x=>x.flow)),fmt:fmt,b:1},
+    {label:'Lowest annual cash margin',get:r=>Math.min(...r.R.map(x=>x.incFull-x.totEFull)),fmt:fmt,b:1},
+    {label:'Lowest annual flow incl. stock',get:r=>Math.min(...r.R.map(x=>x.flowFull)),fmt:fmt,b:1},
     {sep:true,label:'Milestones'},
     {label:'Liquid After Home Purchase',get:(r,p)=>{if(p.housingMode==='rent')return null;const row=r.R.find(x=>x.yr===p.homePurchaseYear);return row?row.liq:null},fmt:v=>v===null?'N/A':fmt(v),b:1},
     {label:'Total Tuition',get:(r,p)=>r.tT,fmt:fmt,b:-1},
@@ -5958,7 +5974,7 @@ function toggleMoreMenu(e){
   if(!m||!b)return;
   if(!m.hidden){closeMoreMenu();return}
   m.innerHTML=MORE_ACTIONS.map(([ic,lb,fn])=>
-    `<button onclick="closeMoreMenu();${fn}" style="display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:7px 9px;border:none;border-radius:6px;background:none;color:var(--tx);font-family:inherit;font-size:11px;cursor:pointer" onmouseover="this.style.background='var(--s2)'" onmouseout="this.style.background='none'"><span style="width:14px">${ic}</span>${lb}</button>`).join('');
+    `<button onclick="closeMoreMenu();${fn}" style="display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:7px 9px;border:none;border-radius:6px;background:none;color:var(--tx);font-family:inherit;font-size:11px;cursor:pointer" onmouseover="this.style.background='var(--s2)'" onmouseout="this.style.background='none'">${lb}</button>`).join('');
   m.hidden=false;b.setAttribute('aria-expanded','true');
   const r=b.getBoundingClientRect();
   m.style.position='fixed';
@@ -6044,7 +6060,7 @@ function setTab(t){
 function renderInputsTab(){
   const ca=document.getElementById('chartArea'),controls=document.getElementById('controls');
   destroyCharts();
-  ca.innerHTML=`<div style="margin:2px 2px 14px"><div class="hero-eyebrow">Plan inputs</div><h2 style="font-size:24px;letter-spacing:-.5px;margin-top:5px">The assumptions behind your plan</h2><p style="color:var(--t2);margin-top:6px">The assumptions behind each case. Select a case above, then edit its inputs below.</p></div>`;
+  ca.innerHTML=`<div style="margin:2px 2px 14px"><h2>Plan assumptions</h2><p style="color:var(--t2);margin-top:6px">Changes apply to the selected case.</p></div>`;
   ca.appendChild(controls);controls.classList.add('inputs-panel');
   document.getElementById('summaries').innerHTML='';
 }
@@ -6682,7 +6698,7 @@ function renderAdvisorTab(R,P){
          surface where a reader cannot see the underlying data, so the context is named. -->
     <div class="adv-context ui-rise ui-rise-2">
       ${UI.prov('projected','your plan')}
-      <span>${R.length}-year projection · ${UI.money(last.netWorth)} by ${last.yr}</span>
+      <span>${advEscape(scenarios[activeScenarioIdx]?.name||'Live plan')} · ${typeof lifeYear==='number'&&R.some(r=>r.yr===lifeYear)?lifeYear:PlannerTime.year()} in focus · ${R.length}-year projection · ${cockpitExRet?UI.money(last.nw):UI.money(last.netWorth)} by ${last.yr} · ${cockpitExRet?'excl.':'incl.'} retirement · nominal</span>
 
     </div>
 
@@ -7044,7 +7060,8 @@ async function advSend(){
   advRenderRail();
   const thinking=advAddMessage('ai','',true);
   const _res=run(P);const R=_res.R;
-  const liveContext=buildLiveContext(R,P,_res);
+  const focus=typeof lifeYear==='number'&&R.some(r=>r.yr===lifeYear)?lifeYear:PlannerTime.year();
+  const liveContext=buildLiveContext(R,P,_res)+`\nSelected year: ${focus}. Displayed net worth ${cockpitExRet?'excludes':'includes'} retirement. Name the plan input, account source or projection year supporting material figures.`;
   await advSendStream(text,chat,liveContext+(advAgenticMode?'\nUse propose_changes to return any suggested plan edits for explicit review. Never claim edits are already applied.':''),thinking);
 }
 

@@ -28,7 +28,9 @@
    normDeathAge:Math.round(bounded(c.normDeathAge,110,67,110)),nancyDeathAge:Math.round(bounded(c.nancyDeathAge,110,67,110)),
    healthInflation:bounded(c.healthInflation,p.expenseInflation??.025,0,.15),
    medicareOther:bounded(c.medicareOther,0,0,100000),medicareCredit:bounded(c.medicareCredit,0,0,100000),
-   vests:c.vests||{}};
+   // Older saved cases retain their original tender schedule until previewed with a common rate.
+   portfolioReturn:c.portfolioReturn==null?null:bounded(c.portfolioReturn,p.investReturn??.075,-.5,.5),
+   vests:c.portfolioReturn==null?(c.vests||{}):{}};
  }
  function horizon(c){return Math.max(c.normBirthYear,c.nancyBirthYear)+c.horizonAge;}
  function prepare(p,run){
@@ -77,6 +79,13 @@
   const c=config(p,input),plan=prepare({...p,fiConfig:c},M.run),base=copy(plan);delete base.fiConfig;delete base._fiExpenses;delete base._fiPrepared;
   const original=M.run(p.fiConfig?.enabled?p:base),result=M.run(plan),s=summary(result,plan,c);
   const solve=(changes={},extra=0)=>{const q={...plan,_fiExtraCapital:extra,fiConfig:{...c,...changes}};const result=M.run(q);return {result,...summary(result,q,q.fiConfig)};};
+  const returnPaths=[...new Set([.05,.075,.10,c.portfolioReturn].filter(r=>r!=null))].sort((a,b)=>a-b).map(rate=>{
+   const trial=rate===c.portfolioReturn?{result,...s}:solve({portfolioReturn:rate,vests:{}});
+   const points=trial.result.R.filter(r=>r.yr>=c.transitionYear-1).map(r=>({
+    year:r.yr,value:trial.failYear&&r.yr>trial.failYear?null:investments(r,plan,c)
+   }));
+   return {rate,points,failYear:trial.failYear,status:trial.status};
+  });
   const search=level=>{
    const candidates=[];
    if(scan){const end=Math.min(horizon(c)-1,c.normBirthYear+c.normStopAge);
@@ -118,7 +127,7 @@
    if(!s.failYear)fundingLateIncome=0;
    else{let lo=0,hi=1e6;if(passes(hi)){for(let i=0;i<16;i++){const mid=(lo+hi)/2;if(passes(mid))hi=mid;else lo=mid;}fundingLateIncome=Math.ceil(hi/1000)*1000;}}
   }
-  return {c,plan,original,result,...s,candidates,earliest,solvent,requiredNorm,requiredLateIncome,fundingLateIncome,stressResults,ssComparisons};
+  return {c,plan,original,result,...s,returnPaths,candidates,earliest,solvent,requiredNorm,requiredLateIncome,fundingLateIncome,stressResults,ssComparisons};
  }
  const api={config,horizon,prepare,accessible,investments,grossPrivate,afterTaxStripe,afterTaxPrivate,summary,analyze};
  if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.PlannerFI=api;

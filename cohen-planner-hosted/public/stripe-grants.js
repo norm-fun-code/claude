@@ -134,7 +134,7 @@
       });
     });
     return {priced,quoteYear,quotedPrice,referencePrice:priced?history[quoteYear].tender*scale:null,
-      valuationYear,valuationBase,dilution,rates:matrixRates,
+      valuationYear,valuationBase,assumedValuation:!(anchor.valuation>0),dilution,rates:matrixRates,
       years:years.map((row,i)=>({year:row.yr,cells:paths.map(path=>path[i])}))};
   }
   function positiveMatrixPrice(value){
