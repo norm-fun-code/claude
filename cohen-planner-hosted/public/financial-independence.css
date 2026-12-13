@@ -146,3 +146,14 @@
  #fiRoot .fi-insights b{text-align:right;margin:0;font-size:16px}
  #fiRoot .fi-insights small{grid-column:1/-1}
 }
+
+#fiRoot .fi-outcome>div:last-child{flex-shrink:0}
+#fiRoot .fi-outcome p{line-height:1.5}
+#fiRoot .fi-outcome p+p{margin-top:5px}
+#fiRoot .fi-outcome[data-state=yellow]{background:#ffedaf;border:1px solid #eac65b}
+#fiRoot .fi-outcome[data-state=yellow] :is(h3,strong){color:#492f08}
+#fiRoot .fi-outcome[data-state=yellow]>div :is(span,small,p){color:#674709}
+#fiRoot .fi-outcome[data-state=yellow]>div+div{border-color:#d5b458}
+#fiRoot .fi-outcome[data-state=red]{background:#8a2835}
+#fiRoot .fi-outcome[data-state=red]>div :is(span,small,p){color:#fff0e9}
+@media(min-width:601px){#fiRoot .fi-outcome>div:last-child{max-width:38%}}

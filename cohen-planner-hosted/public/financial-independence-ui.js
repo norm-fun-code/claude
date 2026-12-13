@@ -75,6 +75,8 @@ function fiConfidence(){
 }
 function fiUpdateConfidence(){
  const el=document.getElementById('fiConfidence');if(el)el.innerHTML=fiConfidence();
+ const box=document.getElementById('fiOutcome');
+ if(box&&fiAnalysisCache&&(!fiWorker||fiProgress===0))box.outerHTML=fiOutcome(fiAnalysisCache.data);
 }
 function fiRunSimulation(){
  if(fiWorker)return;
@@ -106,18 +108,45 @@ let fiReturnsChart=null,fiLongView=false;
 const fiRateLabel=r=>Number((100*r).toFixed(3))+'%';
 const fiTint=r=>r===.05?'#a46326':r===.075?'#10675c':r===.1?'#446999':'#644a7d';
 const fiZoom=c=>Math.max(c.normBirthYear+65,c.transitionYear+10);
+function fiOutcome(a){
+ const {c,plan,failYear}=a,end=plan.planEndYear;
+ const flags=[];
+ if(a.rateYear){
+  const peak=Number.isFinite(a.peakRate)?' Peak draw of '+fiRateLabel(Number(a.peakRate.toFixed(4)))+' in '+a.peakYear+'.':'';
+  flags.push('Withdrawals exceed '+fiRateLabel(c.maxWithdrawal)+' in '+a.highYears+' '+(a.highYears===1?'year':'years')+'.'+peak);
+ }
+ if(a.reserveYear){
+  const target=c.reserve*(1+(plan.expenseInflation||0))**(a.reserveYear-(plan.planStartYear||2026));
+  flags.push('Cash and taxable investments first fall below the '+fiMoney(target)+' reserve target in '+a.reserveYear+'.');
+ }
+ if(a.downturnFailYear)flags.push('A 30% market drop in '+c.transitionYear+' would leave a gap in '+a.downturnFailYear+'.');
+ if(fiSimulation&&fiSimulation.funded<.9*fiSimulation.trials)
+  flags.push(Number((100*fiSimulation.funded/fiSimulation.trials).toFixed(2))+'% of simulations fund every year, below the 90% target.');
+ const state=failYear?'red':flags.length?'yellow':'green';
+ let title='Spending funded through '+end;
+ let lines=['Income and available investments cover every year.'];
+ if(failYear){
+  title='First funding gap in '+failYear;
+  const row=a.result.R.find(r=>r.yr===failYear);
+  lines=[row?.liq<0?'After income and available investments, the year ends '+fiDollars(-row.liq)+' short.':'The projection cannot verify funding for this year.'];
+  if(failYear<c.transitionYear)lines.push('The gap occurs before your planned exit.');
+  else if(row?.stripeSalesBlocked&&row.sEnd>0)lines.push('Stripe sales are blocked that year.');
+  else if(row?.k401>0&&failYear-c.normBirthYear<60)lines.push('The plan allows retirement withdrawals starting in '+(c.normBirthYear+60)+'.');
+ }else if(flags.length)lines=flags;
+ const label=failYear?'Plan falls short':flags.length?'Funded with '+flags.length+' '+(flags.length===1?'flag':'flags'):'Plan works';
+ return `<div class="fi-outcome" id="fiOutcome" role="status" data-state="${state}"><div>
+  <span>${label} · Exit in ${c.transitionYear} · ${fiRateLabel(c.portfolioReturn)} annual return</span>
+  <h3>${title}</h3>${lines.map(line=>'<p>'+fiEscape(line)+'</p>').join('')}</div>
+  <div><span>Portfolio at exit</span><strong>${failYear&&failYear<c.transitionYear?'—':fiMoney(PlannerFI.investments({...a.opening,yr:c.transitionYear},plan,c))}</strong><small>${failYear&&failYear<c.transitionYear?'Gap before exit':'Including '+fiMoney(a.opening.sEnd)+' in Stripe'}</small></div></div>`;
+}
 function fiReturnPanel(a){
  const {c,returnPaths:paths}=a,selected=c.portfolioReturn;
  const realEnd=PlannerFI.investments(a.final,a.plan,c)/(1+(P.expenseInflation??0))**(a.final.yr-(P.planStartYear||2026));
  const limit=fiRateLabel(c.maxWithdrawal);
  const high=a.highYears?`${a.highYears} yr above ${limit} · ${a.longest} in a row`:`No funded years above ${limit}`;
  const end=a.plan.planEndYear,until=fiLongView?end:Math.min(end,fiZoom(c));
- const verdict=a.failYear?'First funding gap in '+a.failYear:'Spending funded through '+end;
- const caution=a.failYear?'Available assets cannot cover all expenses.':'Income and available investments cover every year.';
  return `<section class="fi-returns" aria-label="Portfolio return comparison">
-  <div class="fi-outcome" role="status"><div><span>Exit in ${c.transitionYear} · ${fiRateLabel(selected)} annual return</span>
-   <h3>${verdict}</h3>${caution?'<p>'+caution+'</p>':''}</div>
-   <div><span>Portfolio at exit</span><strong>${fiMoney(PlannerFI.investments({...a.opening,yr:c.transitionYear},P,c))}</strong><small>Including ${fiMoney(a.opening.sEnd)} in Stripe</small></div></div>
+  ${fiOutcome(a)}
   ${c.stress!=='base'?`<button class="ui-btn" onclick="fiEdit('stress','base')">Stress test active · Clear stress</button>`:''}
   <div class="fi-confidence"><div><b>Market confidence</b><div id="fiConfidence" aria-live="polite">${fiConfidence()}</div></div>
    <details><summary>How it works</summary><p>Each path varies annual returns from the plan start, using ${fiRateLabel(P.mcVol??.14)} volatility and ${fiRateLabel(selected)} average return from exit. Unsold Stripe follows the same return after exit. Income, spending assumptions and the selected stress stay fixed. Success means every year is funded through ${end}.</p><p>95% and up · Very strong<br>90% to under 95% · Comfortable<br>80% to under 90% · Viable with flexibility<br>Under 80% · High risk</p><p>These are planning guidelines. Results vary across runs.</p></details>
