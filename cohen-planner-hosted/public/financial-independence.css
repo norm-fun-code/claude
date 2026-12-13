@@ -139,7 +139,7 @@
 #fiRoot .fi-insights{display:grid;grid-template-columns:repeat(3,1fr);padding:15px 0;border-block:1px solid var(--bd);margin-top:14px;gap:12px;font-size:12px;color:var(--t2)}
 #fiRoot .fi-insights b{display:block;font:600 17px var(--body);color:var(--pine);margin:5px 0}
 #fiRoot .fi-insights small{font-size:12px;line-height:1.4}
-#fiRoot .fi-guardrail-button[data-pass=false]:is([aria-controls=fi-help-reserve],[aria-controls=fi-help-withdrawal]){background:#fff4de;color:#75440d;border-color:#d9bd8f}
+#fiRoot .fi-guardrail-button[data-pass=info]{background:var(--s2);color:var(--t2);border-color:var(--bd)}
 @media(max-width:640px){
  #fiRoot .fi-insights{grid-template-columns:1fr}
  #fiRoot .fi-insights>div{display:grid;grid-template-columns:auto 1fr;align-items:center}

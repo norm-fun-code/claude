@@ -5,12 +5,13 @@
  const bounded=(v,d,lo,hi)=>Number.isFinite(Number(v))?Math.max(lo,Math.min(hi,Number(v))):d;
  function config(p,c={}){
   const sy=p.planStartYear||2026;
+  const {maxWithdrawal:obsolete,...settings}=c;
   const history=h=>Object.fromEntries(Object.entries(h||{}).filter(([y,v])=>Number.isInteger(+y)&&+y>=1900&&+y<sy&&Number.isFinite(Number(v))&&Number(v)>=0).map(([y,v])=>[y,Number(v)]));
   const n=Math.round(bounded(c.normBirthYear,1993,sy-80,sy-18)),a=Math.round(bounded(c.nancyBirthYear,1998,sy-80,sy-18));
-  return {...c,enabled:c.enabled!==false,transitionYear:Math.round(bounded(c.transitionYear,2034,sy+1,Math.max(sy+1,n+Math.round(bounded(c.normStopAge,65,35,90))))),normBirthYear:n,nancyBirthYear:a,
+  return {...settings,enabled:c.enabled!==false,transitionYear:Math.round(bounded(c.transitionYear,2034,sy+1,Math.max(sy+1,n+Math.round(bounded(c.normStopAge,65,35,90))))),normBirthYear:n,nancyBirthYear:a,
    horizonAge:Math.round(bounded(c.horizonAge,90,90,100)),normIncome:bounded(c.normIncome,150000,0,5e6),nancyIncome:bounded(c.nancyIncome,200000,0,5e6),
    normGrowth:bounded(c.normGrowth,.02,-.1,.15),nancyGrowth:bounded(c.nancyGrowth,.02,-.1,.15),normType:c.normType==='consulting'?'consulting':'w2',
-   normStopAge:Math.round(bounded(c.normStopAge,65,35,90)),nancyStopAge:Math.round(bounded(c.nancyStopAge,65,35,90)),reserve:bounded(c.reserve,p.liquidReserveFloor??500000,0,1e7),maxWithdrawal:bounded(c.maxWithdrawal,.04,.005,.25),
+   normStopAge:Math.round(bounded(c.normStopAge,65,35,90)),nancyStopAge:Math.round(bounded(c.nancyStopAge,65,35,90)),reserve:bounded(c.reserve,p.liquidReserveFloor??500000,0,1e7),
    extraHealth:bounded(c.extraHealth,0,0,200000),contribution:bounded(c.contribution,0,0,100000),consultingOverhead:bounded(c.consultingOverhead,0,0,1e6),
    normNySource:bounded(c.normNySource,p.locationConfig?.normNySource??1,0,1),practiceNySource:bounded(c.practiceNySource,p.locationConfig?.practiceNySource??0,0,1),
    stress:['base','downturn','earnings25','earnings50','early','combined'].includes(c.stress)?c.stress:'base',ssLevel:[0,.75,1].includes(Number(c.ssLevel))?Number(c.ssLevel):1,
@@ -65,14 +66,7 @@
   const observed=R.filter(r=>!fail||r.yr<=fail.yr);
   const fundedStats=stats.filter(r=>!fail||r.yr<fail.yr);
   const peak=fundedStats.reduce((best,x)=>x.rate>(best?.rate??0)?x:best,null);
-  const high=fundedStats.filter(x=>x.rate>c.maxWithdrawal);
-  let longest=0,streak=0;
-  for(const x of fundedStats){
-   streak=x.rate>c.maxWithdrawal?streak+1:0;
-   longest=Math.max(longest,streak);
-  }
   const breach=observed.find(r=>r.liq+1<c.reserve*(1+(p.expenseInflation||0))**(r.yr-(p.planStartYear||2026)));
-  const excess=high[0];
   const status=fail?'Unsustainable':'Sustainable under assumptions';
   const low=observed.reduce((a,b)=>accessible(b,p,c)<accessible(a,p,c)?b:a,R[0]);
   const deflate=r=>(1+(p.expenseInflation||0))**(r.yr-(p.planStartYear||2026));
@@ -80,7 +74,7 @@
   const portfolio=r=>investments(r,p,c);
   const portfolioLow=observed.reduce((a,b)=>portfolio(b)<portfolio(a)?b:a,R[0]);
   const portfolioRealLow=observed.reduce((a,b)=>portfolio(b)/deflate(b)<portfolio(a)/deflate(a)?b:a,R[0]);
-  return {minReal:accessible(realLow,p,c)/deflate(realLow),minRealYear:realLow.yr,portfolioMin:portfolio(portfolioLow),portfolioMinYear:portfolioLow.yr,portfolioMinReal:portfolio(portfolioRealLow)/deflate(portfolioRealLow),portfolioMinRealYear:portfolioRealLow.yr,status,failYear:fail?.yr??null,reserveYear:breach?.yr??null,rateYear:excess?.yr??null,peakRate:peak?.rate??0,peakYear:peak?.yr??null,highYears:high.length,longest,stats,
+  return {minReal:accessible(realLow,p,c)/deflate(realLow),minRealYear:realLow.yr,portfolioMin:portfolio(portfolioLow),portfolioMinYear:portfolioLow.yr,portfolioMinReal:portfolio(portfolioRealLow)/deflate(portfolioRealLow),portfolioMinRealYear:portfolioRealLow.yr,status,failYear:fail?.yr??null,reserveYear:breach?.yr??null,peakRate:peak?.rate??0,peakYear:peak?.yr??null,stats,
    opening,transition:R[0],min:accessible(low,p,c),minYear:low.yr,final:R.at(-1),drawYears:stats.filter(r=>r.withdrawal>0).length,
    milestones:[60,65,70,75,80,85,90].map(age=>({age,row:result.R.find(r=>r.yr===c.normBirthYear+age)}))};
  }

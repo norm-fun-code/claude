@@ -54,14 +54,14 @@ describe('Financial Independence overlay uses the shared engine',()=>{
   const c=F.config(p,{privateLiquidityPct:0}),r={yr:2034,liq:100000,sEnd:200000,sBasis:100000,capGainsRate:.3,k401:500000,eq:9e6,otherAssets:8e6};
   expect(F.accessible(r,{otherDebt:0},c)).toBe(300000);expect(F.accessible({...r,yr:2053},{otherDebt:0},c)).toBe(800000);
  });
- it('measures the withdrawal guardrail against gross assets while counting actual sale and distribution taxes once',()=>{
+ it('measures the withdrawal rate against gross assets while counting actual sale and distribution taxes once',()=>{
   const q={...p,otherAssets:300000,otherDebt:0},c=F.config(q,{reserve:0,maxWithdrawal:.04});
   const opening={yr:2033,liq:100000,sEnd:200000,sBasis:100000,k401:500000,otherAssets:300000,netWorth:1100000,capGainsRate:.3};
   const row={...opening,yr:2034,fiFundingNeed:20000,txS:300,sGainTax:100,fiRetTax:50,fiPrivateGainTax:200,fiSSGainTax:20};
   const result={R:[opening,row,{...row,yr:2088,fiFundingNeed:0,txS:0,sGainTax:0,fiRetTax:0,fiPrivateGainTax:0,fiSSGainTax:0}]};
   const before=JSON.stringify(result),s=F.summary(result,q,c);
   expect(s.stats[0].available).toBe(600000);expect(s.stats[0].withdrawal).toBe(20670);
-  expect(s.stats[0].rate).toBeCloseTo(20670/600000,10);expect(s.rateYear).toBeNull();
+  expect(s.stats[0].rate).toBeCloseTo(20670/600000,10);expect(s).not.toHaveProperty("rateYear");
   expect(F.investments({...opening,yr:2034},q,c,false)).toBe(600000);
   expect(F.afterTaxStripe(row,q)).toBe(170000);expect(F.afterTaxPrivate(row,q,c)).toBe(232500);
   expect(JSON.stringify(result)).toBe(before);
@@ -71,9 +71,9 @@ describe('Financial Independence overlay uses the shared engine',()=>{
   const rows=[0,9000,7000,1000,6000].map((fiFundingNeed,i)=>({yr:2033+i,liq:100000,netWorth:100000,sEnd:0,fiFundingNeed}));
   const q={...p,otherDebt:0};
   const s=F.summary({R:rows},q,c);
-  expect(s).toMatchObject({status:'Sustainable under assumptions',reserveYear:2034,rateYear:2034,peakYear:2034,highYears:3,longest:2});
+  expect(s).toMatchObject({status:'Sustainable under assumptions',reserveYear:2034,peakRate:.09,peakYear:2034});
   rows[2].liq=-1;
-  expect(F.summary({R:rows},q,c)).toMatchObject({status:'Unsustainable',failYear:2035,highYears:1});
+  expect(F.summary({R:rows},q,c)).toMatchObject({status:'Unsustainable',failYear:2035,peakYear:2034});
  });
  it('does not spend retirement accounts before 60, applies ordinary tax and RMDs without phantom assets',()=>{
   const a=analyze({normIncome:0,nancyIncome:0,reserve:0},{...p,startingLiquid:2500000,startingStripeEquity:0,k401Start:10000000});
@@ -117,6 +117,17 @@ describe('Financial Independence presentation and save isolation',()=>{
  it('renders the primary answer, chart, cash flow and actionable controls without editing P',()=>{
   const t=ui(),before=JSON.stringify(t.ctx.P);t.call('renderFinancialIndependence()');expect(t.host.innerHTML).toContain('Make work a choice.');expect(t.host.innerHTML).toContain('fiTrajectory');expect(t.host.innerHTML).toContain('2034');t.call("fiEdit('normIncome',175000)");expect(JSON.stringify(t.ctx.P)).toBe(before);expect(t.host.innerHTML).toContain('175000');
   t.call('fiSwitch()');expect(t.host.innerHTML).toContain('Your original plan is unchanged.');expect(JSON.stringify(t.ctx.P)).toBe(before);
+ });
+ it('keeps high draws and reserve use green unless a market test indicates funding risk',()=>{
+  const t=ui();
+  t.call("fiWhatIf={maxWithdrawal:.04};renderFinancialIndependence();");
+  expect(t.call('fiGetAnalysis().c')).not.toHaveProperty('maxWithdrawal');
+  expect(t.host.innerHTML).not.toMatch(/Withdrawal warning|Reserve warning|4% retirement rule/);
+  t.call('const funded={...fiGetAnalysis(),failYear:null,downturnFailYear:null,peakRate:.09,rateYear:2034,reserveYear:2034}');
+  expect(t.call('fiOutcome(funded)')).toContain('data-state="green"');
+  expect(t.call('fiOutcome({...funded,downturnFailYear:2062})')).toContain('data-state="yellow"');
+  expect(t.call('fiSimulation={funded:1799,trials:2000};fiOutcome(funded)')).toContain('data-state="yellow"');
+  expect(t.call('fiOutcome({...funded,failYear:2050})')).toContain('data-state="red"');
  });
  it('makes the five key levers and an accurate lifetime verdict the default view',()=>{
   const t=ui();t.call('renderFinancialIndependence()');
