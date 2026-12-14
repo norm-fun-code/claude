@@ -7,7 +7,7 @@ const require=createRequire(import.meta.url);
 const M=require('../public/model.js');
 const read=file=>fs.readFileSync(new URL('../public/'+file,import.meta.url),'utf8');
 const defaults=vm.runInNewContext('('+read('index.html').match(/const D=(\{[\s\S]*?\n\});/)[1]+')');
-const {annualData,trial,shares}=vm.runInNewContext(read('astra.js')+';Astra',{
+const {annualData,trial,shares,briefingData}=vm.runInNewContext(read('astra.js')+';Astra',{
  UI:{escapeHtml:String},matchMedia:()=>({matches:true}),PlannerBudget:require('../public/budget.js')
 });
 const rows=[{yr:2026,totEFull:12000},{yr:2027,totEFull:24000}];
@@ -82,5 +82,38 @@ describe('Portfolio and spending proportions',()=>{
   for(const values of [[0,0,0],[100,-10,50],[500,undefined,0],[NaN,20,10]]){
    expect(shares(values)).toBeNull();
   }
+ });
+});
+
+describe('Family briefing',()=>{
+ const p={...plan,planStartYear:2026,homePurchaseYear:2030};
+ const read=(total,source=ledger,overrides={},future={})=>briefingData([
+  {yr:2026,totEFull:total,liq:90000},{yr:2027,sGross:100000,liq:60000,...future},{yr:2030,liq:38000}
+ ],source,{...p,...overrides},2026,2);
+ it('separates incomplete history, over-budget pace and a breached year',()=>{
+  expect(read(24000)).toMatchObject({status:'below',variance:-500,action:'tender'});
+  expect(read(18000)).toMatchObject({status:'even',variance:0});
+  expect(read(12000)).toMatchObject({status:'above',action:'spending',room:900});
+  expect(read(2500)).toMatchObject({status:'exceeded',action:'spending',room:-50});
+  expect(read(24000,{...ledger,coverage:{completeMonths:[]}})).toMatchObject({status:'unknown',variance:null,action:'spending'});
+ });
+ it('prioritizes a modeled shortfall, not a year of negative cash flow',()=>{
+  expect(read(24000,ledger,{}, {flowFull:-11000}).action).toBe('tender');
+  expect(read(24000,ledger,{}, {liq:-200})).toMatchObject({action:'funding',gap:{yr:2027}});
+  expect(read(24000,ledger,{homePurchaseYear:2027}).action).toBe('home');
+  expect(read(24000,ledger,{housingMode:'rent'},{fiActive:true}).action).toBe('budget');
+ });
+ it('does not offer a future tender after stock income stops',()=>{
+  expect(read(24000,ledger,{}, {sGross:0}).action).toBe('home');
+  expect(read(24000,ledger,{housingMode:'rent'},{sGross:0}).action).toBe('budget');
+ });
+ it('keeps the original purchase and moves the preview closing payment by two years',()=>{
+  const base={...defaults,housingMode:'buy',homePurchaseYear:2029,planStartYear:2026};
+  const v=trial(base,{buy:true,price:base.homePrice,delay:2,spend:0,rate:base.investReturn});
+  const r=M.run(v).R;
+  expect(base.homePurchaseYear).toBe(2029);
+  expect(r.find(x=>x.yr===2029).dpOut).toBe(0);
+  expect(r.find(x=>x.yr===2031).dpOut).toBeGreaterThan(0);
+  expect(M.run(base).R.find(x=>x.yr===2029).dpOut).toBeGreaterThan(0);
  });
 });
