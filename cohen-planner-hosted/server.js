@@ -394,7 +394,7 @@ app.get('/model.js', requireAuthOrDemo, (req, res) => {
 // Keep every new planner asset behind the same session gate as the existing UI.
 // liquidity.js was referenced by index.html but never listed here, so it 404'd in
 // production while working locally under the preview server's plain static handler.
-for (const asset of ['planner-time.js', 'stripe-grants.js', 'stripe-grants-ui.js', 'cockpit.js', 'cockpit.css', 'ui.js', 'ui.css', 'experience.js', 'experience.css', 'astra.js', 'astra.css', 'purchase-decision.js', 'purchase-decision-ui.js', 'purchase-decision.css', 'social-security.js', 'financial-independence.js', 'financial-independence-ui.js', 'fi-market-worker.js', 'financial-independence.css', 'decisions.js', 'decision-room.js', 'decision-room.css', 'plan-migrate.js', 'spending.js', 'accounts.js', 'bridge.js', 'opening.js', 'year-end.js', 'snapshots.js', 'liquidity.js', 'tax-rules.js', 'monitors.js', 'tax-plan.js', 'inbox-state.js', 'advisor-tools.js', 'pace.js', 'demo-data.js', 'rent-buy.js', 'income-share.js', 'budget.js', 'suggest.js', 'shared-lines.js', 'stress-tests.js']) {
+for (const asset of ['planner-time.js', 'stripe-grants.js', 'stripe-grants-ui.js', 'cockpit.js', 'cockpit.css', 'ui.js', 'ui.css', 'experience.js', 'experience.css', 'astra.js', 'astra.css', 'family-office.js', 'family-worker.js', 'purchase-decision.js', 'purchase-decision-ui.js', 'purchase-decision.css', 'social-security.js', 'financial-independence.js', 'financial-independence-ui.js', 'fi-market-worker.js', 'financial-independence.css', 'decisions.js', 'decision-room.js', 'decision-room.css', 'plan-migrate.js', 'spending.js', 'accounts.js', 'bridge.js', 'opening.js', 'year-end.js', 'snapshots.js', 'liquidity.js', 'tax-rules.js', 'monitors.js', 'tax-plan.js', 'inbox-state.js', 'advisor-tools.js', 'pace.js', 'demo-data.js', 'rent-buy.js', 'income-share.js', 'budget.js', 'suggest.js', 'shared-lines.js', 'stress-tests.js']) {
   app.get('/' + asset, requireAuthOrDemo, (req, res) => {
     res.sendFile(path.join(__dirname, 'public', asset));
   });
@@ -1370,6 +1370,12 @@ app.post('/api/tax-facts/review', requireAuth, async (req, res) => {
 // ── Briefings ─────────────────────────────────────────────────────────────────
 // Only a briefing that finished writing is readable as current. A run that fails is stored
 // as failed rather than left to expose the previous one as if it were fresh.
+app.get('/api/watch-status', requireAuth, async (req,res) => {
+  res.set('Cache-Control','private, no-store');
+  try { res.json(await require('./daily-review').latest(db)); }
+  catch { res.status(503).json({status:'unavailable'}); }
+});
+
 app.get('/api/briefings/latest', requireAuth, async (req, res) => {
   try {
     const ready = await db.query(
@@ -1435,14 +1441,16 @@ app.post('/api/briefings', requireAuth, async (req, res) => {
 // the same context can be replayed in a test. Where a source is unavailable it is left
 // ABSENT rather than defaulted — an absent input makes a monitor report "not checked",
 // and a defaulted one would make it report a clean result it never actually verified.
-async function buildMonitorContext(today) {
+async function buildMonitorContext(today,{live=false}={}) {
   const ctx = { today: today || PlannerTime.day(), liquidity: Liquidity,
     taxRules: TaxRules, sources: {} };
 
   const planRes = await db.query('SELECT state FROM planner_state WHERE id = 1');
   const state = planRes.rows[0] && planRes.rows[0].state;
   if (!state || !state.P) { ctx.sources.plan = 'missing'; return ctx; }
-  ctx.P = migrateP(state.P);
+  const selected=live?(state.livePlanParams||(state.activeScenarioIdx>=0?null:state.P)):state.P;
+  if(!selected){ctx.sources.plan='missing';return ctx}
+  ctx.P = migrateP(selected);
   try {
     const out = runModel(ctx.P);
     ctx.R = out.R;
@@ -1461,6 +1469,17 @@ async function buildMonitorContext(today) {
     ctx.sources.accounts = ctx.accounts.complete ? 'ok' : 'partial';
   } catch (err) { ctx.sources.accounts = `unavailable: ${err.message}`; }
 
+  // Refresh the live review in memory only. Do not overwrite a saved scenario.
+  if(live&&ctx.accounts?.complete&&ctx.P.planStartYear===PlannerTime.year(ctx.today)){
+    const opening=require('./public/opening').syncOpening(ctx.P,ctx.accounts,true);
+    if(opening.dirty){
+      ctx.P=opening.P;
+      const date=String(ctx.accounts.asOf||'').slice(0,10);
+      if(/^\d{4}-\d{2}-\d{2}$/.test(date)&&Number(date.slice(0,4))===ctx.P.planStartYear)ctx.P.observedOn=date;
+      ctx.R=runModel(ctx.P).R;
+      ctx.marginalRate=ctx.R[0]?.sVestRate??null;
+    }
+  }
   // Spending, from the transaction ledger only. No ledger, no spending comparison.
   try {
     const startDate = PlannerTime.day(new Date(Date.now() - 400 * 86400000));
@@ -2316,6 +2335,7 @@ async function initSchemaWithRetry(retries = 5, delayMs = 3000) {
       console.log('Family budget calibration:',JSON.stringify(await require('./calibrated-budget-update').apply(db.pool)));
       console.log('Conservative assumptions update:',JSON.stringify(await require('./conservative-case-update').apply(db.pool)));
       monarchJobs.start();
+      require('./daily-review').createReview({db,context:buildMonitorContext,jobs:monarchJobs}).start();
       return;
     } catch (err) {
       console.error(`DB schema init attempt ${i + 1}/${retries} failed:`, err.message);

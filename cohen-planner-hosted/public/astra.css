@@ -388,3 +388,49 @@ body[data-experience] :is(.ui-rise,.reveal,.hero-eyebrow .dot){animation:none}
 }
 }
 @media print{.cf-ridge,.cf-actions,.cf-nav,.cf-options,.cf-mix-open{display:none}}
+
+/* An annual letter, with workings below the fold. */
+@media screen {
+#chartArea .as-year{padding:25px 3.2% 22px}
+.fo-nav{display:flex;gap:clamp(14px,2.3vw,36px);border-bottom:var(--as-border);margin:8px 0 24px}
+#chartArea .fo-nav button{border-radius:0;border-bottom:2px solid transparent;background:none;color:var(--t3);font:550 14px/1.35 var(--body);padding:12px 0;margin-bottom:-1px}
+#chartArea .fo-nav button:is([aria-pressed=true],:hover){color:var(--pine);border-color:#b18343}
+.fo-body{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(245px,1fr);gap:18px 5%;align-items:center}
+.fo-body>*{min-width:0;overflow-wrap:anywhere}
+.fo-kicker{color:var(--t3);font:600 11px/1.4 var(--body);letter-spacing:.12em;text-transform:uppercase}
+#chartArea .fo-body h3{color:var(--pine);font:500 clamp(24px,2.08vw,35px)/1.16 var(--display);letter-spacing:-.032em;text-transform:none;text-wrap:balance;margin:9px 0 12px}
+#chartArea .fo-body article p{font:400 16px/1.63 var(--body);color:#294e43;margin:0;max-width:65ch;text-wrap:pretty}
+.fo-body aside{padding:20px 23px;background:linear-gradient(120deg,#edf2ea,#f6f6ed);border-radius:16px}
+.fo-body aside b{font:500 21px/1.22 var(--display);letter-spacing:-.025em}
+#chartArea .fo-body aside p,#chartArea .fo-result p{font:400 14px/1.55 var(--body);margin:8px 0 10px;color:#325447}
+#chartArea .fo-body button,.as-year .fo-progress button{display:inline-flex;align-items:center;gap:6px;padding:7px 0;font:600 13px var(--body);color:var(--accent);background:none;text-align:left}
+#chartArea .fo-body button:hover,.as-year .fo-progress button:hover{text-decoration:underline}
+.fo-body button svg{width:15px;height:15px}
+.fo-tools{display:flex;align-items:center;flex-wrap:wrap;gap:5px 18px;margin-top:10px}
+.fo-tools label{color:var(--t3);font-size:13px}
+.fo-tools select{font:500 14px var(--body);background:var(--s1);border:1px solid var(--bd2);color:var(--pine);border-radius:9px;max-width:100%;padding:7px}
+.fo-progress{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:20px 0 0;font:400 13px/1.55 var(--body);color:var(--t3)}
+.fo-progress button{flex:none}
+.fo-result:not([hidden]){grid-column:1/-1;background:#faf3e4;border-radius:13px;padding:18px;color:#684919;font:500 14px/1.55 var(--body)}
+.fo-result small{display:block;font-size:12px;color:var(--t2)}
+#chartArea .as-year details{margin-top:10px}
+#chartArea .as-year summary{padding:14px 0 2px;font-size:13px;color:var(--accent)}
+.as-year details .as-year-plan{margin-top:20px;max-width:600px}
+@media(max-width:980px){
+ .fo-body{grid-template-columns:minmax(0,1fr)}
+ .fo-progress{align-items:flex-start;flex-direction:column;gap:0}
+}
+@media(max-width:760px){
+ #chartArea .as-year{padding:17px}
+ .fo-nav{justify-content:space-between;gap:4px;margin:7px 0 18px}
+ #chartArea .fo-nav button{font-size:clamp(11px,3.35vw,14px);padding:13px 0;white-space:nowrap}
+ #chartArea .fo-body h3{font-size:26px}
+ #chartArea .fo-body article p{font-size:15px}
+ .fo-body aside{padding:16px 17px}
+ .fo-body aside b{font-size:19px}
+ .fo-progress{margin-top:16px}
+ .fo-tools select{font-size:16px}
+ #chartArea .as-break>div>div{gap:15px}
+ #chartArea .as-break>div>div strong{font-size:12px}
+}
+}

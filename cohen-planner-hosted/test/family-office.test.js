@@ -1,0 +1,77 @@
+import {describe,it,expect} from 'vitest';
+import {createRequire} from 'node:module';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const require=createRequire(import.meta.url);
+const M=require('../public/model'),FI=require('../public/financial-independence');
+const Office=require('../public/family-office'),Daily=require('../daily-review');
+const src=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+const p={...vm.runInNewContext('('+src.match(/const D=(\{[\s\S]*?\n\});/)[1]+')'),planStartYear:2026,planEndYear:2035};
+describe('Annual stories',()=>{
+ it('respects the actual number of paid care months',()=>{
+  const plan={kid1Birth:2027,kid1YeshivaStartAge:3,kid1CareSchedule:[{fromMonth:8,untilMonth:18,monthly:3800}]};
+  const year=yr=>Office.careMonths(plan,{yr,childEducation:[{child:1,care:15200}]});
+  expect(year(2027)).toEqual({months:4,average:3800});
+  expect(year(2028).months).toBe(6);
+  expect(year(2029)).toBeNull();
+ });
+ it('isolates shocks, including the expense, from the saved plan',()=>{
+  const A=M.run(p).R,B=M.run(Office.scenario(p,2027,'expense')).R;
+  expect(A[0].liq).toBe(B[0].liq);
+  expect(B[1].totEFull-A[1].totEFull).toBe(25000);
+  expect(B[2].totEFull).toBe(A[2].totEFull);
+  const C=M.run(Office.scenario(p,2027,'combined')).R;
+  for(const r of C.slice(1,3))expect(Office.sales(r)).toBe(0);
+  expect(C[1].sEnd).toBeLessThanOrEqual(A[1].sEnd);
+  expect(p._annualStress).toBeUndefined();
+ });
+ it('pairs identical paths and reruns reproducibly',()=>{
+  const seen=[];
+  const model={run:(q,returns)=>{seen.push(returns);return M.run(q,returns)}};
+  const sim=()=>Office.simulate(p,2027,'income',5000000,true,4,model,FI);
+  const a=sim();
+  expect(seen[0]).toEqual(seen[1]);
+  expect(seen[0]).not.toEqual(seen[2]);
+  expect(sim()).toEqual(a);
+  expect(a.b.reached).toBeLessThanOrEqual(a.b.funded);
+ });
+ it('includes a one-time bill once when independence freezes spending',()=>{
+  const q={...p,fiConfig:{enabled:true,transitionYear:2027}};
+  const year=x=>M.run(Office.prepare(x,M,FI)).R[1];
+  expect(year(Office.scenario(q,2027,'expense')).totEFull-year(q).totEFull).toBe(25000);
+ });
+});
+const ctx={today:'2026-12-13',P:{planStartYear:2026,housingMode:'rent',liquidReserveFloor:500000},
+ R:[{yr:2027,liq:250000,sEnd:0,nw:250000}],sources:{plan:'ok',accounts:'ok',spending:'ok'}};
+describe('Private daily checks',()=>{
+ it('alerts once, respects dismissal and escalates a real shortfall',()=>{
+  const first=Daily.review(ctx,{}).detection;
+  expect(first.signal.status).toBe('review');
+  expect(Daily.review(ctx,{},first).detection.signal.status).toBe('quiet');
+  expect(Daily.review(ctx,{[first.priorities[0].key]:{state:'dismissed'}}).detection.signal.status).toBe('quiet');
+  const urgent=Daily.review({...ctx,P:{housingMode:'rent'},R:[{yr:2027,liq:-10}]},{},first);
+  expect(urgent.detection.signal.status).toBe('urgent');
+  expect(Daily.review({...ctx,sources:{plan:'ok'}},{},first).detection.signal.status).toBe('incomplete');
+ });
+ it('waits for a successful sync, then persists once and logs no financial details',async()=>{
+  const clock=()=>Date.parse('2026-12-13T18:00:00Z');
+  const log=[],writes=[];
+  let success=null;
+  const jobs={status:async()=>({lastSuccessAt:success})};
+  const db={query:async(sql,args)=>{if(sql.startsWith('INSERT'))writes.push(args);return {rows:[],rowCount:1}}};
+  const service=Daily.createReview({db,context:async()=>ctx,jobs,clock,notify:s=>log.push(s)});
+  await service.tick();await service.tick();
+  expect(log).toEqual(['COHEN_CHECK_V1 2026-12-13 unavailable none']);
+  success=new Date(clock()).toISOString();
+  await service.tick();await service.tick();
+  expect(writes).toHaveLength(1);
+  expect(log[1]).toMatch(/^COHEN_CHECK_V1 2026-12-13 review [a-f0-9]{14}$/);
+  expect(log).toHaveLength(2);
+ });
+ it('exposes only the time, status, coverage and approved topics',async()=>{
+  const date=new Date();
+  const db={query:async()=>({rows:[{completed_at:date,signal:{status:'review',topics:['concentration','secret'],amount:987654}}]})};
+  expect(await Daily.latest(db)).toEqual({checkedAt:date.toISOString(),status:'review',topics:['concentration'],coverageIssue:false});
+  expect(await Daily.latest({query:async()=>({rows:[]})})).toEqual({status:'unavailable'});
+ });
+});

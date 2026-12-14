@@ -364,8 +364,16 @@ const Astra=(()=>{
   const reported=(Array.isArray(spend?.months)?spend.months:[]).filter(m=>
    typeof m?.month==='string'&&m.month.startsWith(now+'-')&&Array.isArray(m.categories)&&m.categories.length&&
    m.categories.every(c=>typeof c?.name==='string'&&Number.isFinite(c.net)));
-  const months=reported.filter(m=>verified.has(m.month)&&Number(m.month.slice(5))<=month)
-   .sort((a,b)=>a.month.localeCompare(b.month));
+  const missing=[],unverified=[],months=[];
+  for(let i=1;i<=month;i++){
+   const key=now+'-'+String(i).padStart(2,'0');
+   const matches=reported.filter(m=>m.month===key);
+   const records=Array.isArray(spend?.months)?spend.months.filter(m=>m.month===key):[];
+   if(!records.length)missing.push(key);
+   else if(records.length!==1||matches.length!==1||!verified.has(key)||(spend.endDate&&key>=spend.endDate.slice(0,7)))unverified.push(key);
+   else months.push(matches[0]);
+  }
+  const failed=!!(spend?.error||spend?.status?.lastError);
   const openKey=now+'-'+String(month+1).padStart(2,'0');
   const open=reported.find(m=>m.month===openKey);
   // Display posted activity on its own. Never extrapolate an open month.
@@ -375,62 +383,216 @@ const Astra=(()=>{
   const complete=!!current&&!!actual&&month>0&&actual.months===month&&months.every((m,i)=>Number(m.month.slice(5))===i+1)&&!spend?.status?.lastError;
   const room=complete&&current?(current.totEFull-actual.total)/(12-month):null;
   const reduction=complete&&room>=0?Math.max(0,actual.perMonth-room):null;
-  return {choices,row,current,actual,complete,room,reduction,partial};
+  return {choices,row,current,actual,complete,room,reduction,partial,failed,missing,unverified};
  }
+
+ let chapter='family',riskKind='combined',extraMonthly=500,spendingChoice=false,storyOpen=false,storyWorker;
+ const storyButton=(id,text)=>`<button data-story-link="${id}" ${id==='budget'?'data-budget':''}>${esc(text)} ${icon('expand')}</button>`;
+ function coverageText(d,now,month){
+  if(!d.current)return 'This year falls outside the selected plan.';
+  if(_spendLoading&&!_spend)return 'Checking Monarch for closed months…';
+  if(d.failed)return 'The spending sync failed. The pace comparison will return after a successful sync.';
+  if(!month)return 'The first comparison arrives after January closes.';
+  if(d.complete)return '';
+  const list=keys=>new Intl.ListFormat('en-US').format(keys.map(k=>PlannerTime.formatDate(k+'-01',{month:'long'})));
+  const {missing,unverified}=d;
+  if(missing.length+unverified.length>4)return `Only ${d.actual?.months||0} of ${month} closed months are verified for ${now}. Check the import before changing the budget.`;
+  const pieces=[];
+  if(unverified.length)pieces.push(`Monarch has ${list(unverified)} transactions, but coverage needs verification.`);
+  if(missing.length)pieces.push(`No spending records came through for ${list(missing)}.`);
+  return pieces.join(' ')+' The annual pace is still uncertain.';
+ }
+ function familyChapter(r,prev,following,data,changes,label,now,month){
+  const yr=r.yr,margin=r.incFull-r.totEFull;
+  const birth=Array.from({length:P.numKids},(_,i)=>i+1).find(i=>P['kid'+i+'Birth']===yr);
+  const care=FamilyOffice.careMonths(P,r);
+  const named=(P.planItems||[]).map(it=>resolvePlanItem(P,it)).filter(it=>it&&it.from===yr&&it.to===yr&&it.amount>0&&it.label&&it.category==='oneoff').sort((a,b)=>b.amount-a.amount);
+  const upcoming=yr>now,change=prev?r.totEFull-prev.totEFull:0;
+  const one=changes.find(x=>x.k==='oneoff'),driver=changes.find(x=>x.d*change>0);
+  const cushion=margin>0?`Your paychecks cover the plan with ${exact(margin/12)} a month left on average, before stock.`:margin<0?`Cash pay alone falls short by ${exact(-margin/12)} a month on average. ${r.flowFull>=0?'Stock income could cover that difference if you sell enough shares.':'Even with stock income, the plan needs other funds.'}`:'Cash pay just covers planned spending before stock.';
+  let title=birth===1?'Your first year as a family of three':birth?'A new baby joins the family':r.dpOut?'The year you move into your home':yr===P.nancyRampYear?'Nancy opens her practice':r.tuFull>0&&prev&&!prev.tuFull?'The first year of tuition':margin>=0?'What your paychecks can cover':'Where savings come into play';
+  const story=[];
+  if(!upcoming&&data.complete){
+   const gap=data.actual.total-data.current.totEFull*month/12;
+   title=data.room<0?'Spending has passed the annual budget':Math.abs(gap)<1?'Spending is on pace':gap>0?'A chance to bring spending back in line':'Some room in the budget';
+   story.push(`Through ${monthLabel(data.actual.through)}, you spent ${exact(data.actual.total)}${Math.abs(gap)<1?', right on the budgeted pace':', '+exact(Math.abs(gap))+(gap>0?' above':' below')+' an even share of the annual budget'}.`);
+   if(data.room<0)story.push(`The year is already ${exact(data.actual.total-r.totEFull)} over budget. Review one-time purchases before revising recurring costs.`);
+   else if(data.reduction>0)story.push(`To finish on plan, average ${exact(data.room)} a month through December, including spending already posted this month.`);
+   else story.push('No cut is needed at this pace. Check what’s still due before treating the difference as savings.');
+  }else{
+   if(prev&&Math.abs(change)>=1){
+    const why=driver&&!(care&&care.months<12&&driver.k==='childcare')?
+     ` The biggest change is ${label(driver.k).toLowerCase()}, ${driver.d>0?'up':'down'} ${money(Math.abs(driver.d))}${one===driver&&named.length&&!r.fiHealth&&named[0].amount<=r.eAdj?', including '+esc(named[0].label):''}.`:'';
+    story.push(`You’ve planned ${money(Math.abs(change))} ${change>0?'more':'less'} spending than in ${prev.yr}.${why}`);
+   }
+   if(care&&care.months<12)story.push(`The budget covers ${['','one month','two months','three months','four months','five months','six months','seven months','eight months','nine months','ten months','eleven months'][care.months]} of childcare at ${exact(care.average)} a month on average.`);
+   if(r.dpOut)story.push(`Closing needs another ${money(r.dpOut)}, separate from the spending budget.`);
+   story.push(cushion);
+  }
+  let tip='What to watch',text;
+  if(r.liq<0){tip='A funding gap';text=`Even after available sales and withdrawals, ${exact(-r.liq)} remains unfunded in ${yr}. Review the largest upcoming payments first.`}
+  else if(!upcoming&&!data.complete){tip='Tracking '+now;text=data.actual?.months&&!data.failed?exact(data.actual.total)+' spent across '+data.actual.months+' verified months. Wait for complete coverage before adjusting the budget.':'Use the budget to check upcoming bills while you wait for verified spending.'}
+  else if(following&&following.ccFull>r.ccFull&&care&&care.months<12){
+   tip=FamilyOffice.careMonths(P,following)?.months===12?'When care runs all year':'Looking into '+following.yr;
+   text=`Childcare rises by ${money(following.ccFull-r.ccFull)} in ${following.yr}. ${following.incFull>=following.totEFull?'That still leaves '+exact((following.incFull-following.totEFull)/12)+'/mo in cash.':'The plan would need '+exact((following.totEFull-following.incFull)/12)+'/mo beyond cash pay.'}`;
+  }else if(following&&one?.d>0&&following.eAdj<r.eAdj){
+   tip='What falls away';text=`The plan carries ${money(r.eAdj-following.eAdj)} less in adjustments in ${following.yr}. Keep those costs separate when setting a monthly routine.`;
+  }else if(!upcoming&&data.complete){
+   const high=experienceBudgetRanking(r,data.actual,'over').find(x=>x.actual-x.planned>=50);
+   text=high?`${label(high.key)} is running ${exact(high.actual-high.planned)}/mo above budget. Check whether the difference repeats before adjusting your plan.`:cushion;
+  }else if(following){
+   const v=following.incFull-following.totEFull;
+   tip='Looking into '+following.yr;
+   text=`Cash pay ${v<0?'falls short of spending by':'covers spending with'} ${exact(Math.abs(v)/12)}/mo ${v<0?'to fund':'left'} before stock. ${following.dpOut?'Allow another '+money(following.dpOut)+' for closing.':''}`;
+  }else text='Use the breakdown to separate everyday expenses from one-time costs.';
+  return {title,story:story.join(' '),tip,text,link:storyButton('budget','Open '+yr+' budget')};
+ }
+ function capitalChapter(r,R){
+  const yr=r.yr,held=r.sEnd,liquid=r.liquidAssets,sales=FamilyOffice.sales(r);
+  const weight=liquid>0&&r.liq>=0?Math.round(held/liquid*100):null;
+  const quote=StripeGrants.tenderSchedule(P,R).plans.find(x=>x.year===yr&&x.stock>0&&!r.fiActive);
+  const first=R.find(x=>x.yr>=yr&&FamilyOffice.sales(x)>0);
+  const salesText=sales?`The plan sells ${money(sales)} of Stripe in ${yr}${r.sTotalGainTax>0?', with '+money(r.sTotalGainTax)+' in estimated gains tax':''}.`:
+   first?`No sales are modeled in ${yr}. The first planned sale is in ${first.yr}.`:'The plan assumes no further Stripe sales.';
+  const story=`${weight==null?'The cash and taxable balance leaves no meaningful percentage to report.':'At year-end, the plan puts '+weight+'% of liquid assets in Stripe. A 30% drop in that position alone would reduce liquid assets by '+money(held*.30)+' before taxes.'} ${salesText}`;
+  let tip='What changed',text='Two complete account snapshots are needed to compare net worth.';
+  const change=_hist?.change;
+  if(!change?.blocked&&Number.isFinite(change?.delta)&&change.from&&change.to){
+   const fmt=d=>PlannerTime.formatDate(d,{month:'short',day:'numeric',year:'numeric'});
+   text=`Total net worth moved ${signed(change.delta)} between ${fmt(change.from)} and ${fmt(change.to)}. ${change.coverage?.covered&&Number.isFinite(change.residual?.amount)?signed(change.residual.amount)+' remains unexplained after cash flows.':'Transfers and cash flows can affect that change.'}`;
+  }
+  const grant=quote?.may?` The ${P.stripeGrants?.prices?.[yr]?.grant>0?'recorded grant':'February tender'} price implies about ${Math.round(quote.gross).toLocaleString('en-US')} gross May shares.`:quote?' Enter the tender price per share to estimate May shares.':'';
+  return {title:held>0?'How much rides on Stripe?':'The move beyond Stripe',story:story+grant,tip,text,link:storyButton(quote?'tender':'accounts',quote?'Review '+yr+' tender':'Review accounts')};
+ }
+ function choiceChapter(r,R){
+  const end=R.at(-1).yr;
+  const canDelay=P.housingMode!=='rent'&&P.homePurchaseYear>=r.yr&&P.homePurchaseYear+2<=end;
+  const home=canDelay&&!spendingChoice;
+  const start=home?P.homePurchaseYear:Math.min(end,Math.max(r.yr,PlannerTime.year()+1));
+  const finish=home?start+2:Math.min(end,start+9);
+  const copy=home?{...P,homePurchaseYear:finish}:{...P,headroomFrom:start,headroomShift:extraMonthly*12};
+  const B=run(copy).R;
+  const c=FamilyOffice.compare(R,B,r.yr,finish);
+  const diff=(n)=>Math.abs(n)<1?'unchanged':money(Math.abs(n))+(n>0?' higher':' lower');
+  const early=B.find(x=>x.yr===start).liquidAssets-R.find(x=>x.yr===start).liquidAssets;
+  const story=home?`Waiting until ${finish} leaves liquid assets ${diff(early)} at the end of ${start}. Once both paths include the house, the difference is ${signed(c.liquid)} at the end of ${finish}.`:
+   `Starting in ${start}, spending ${exact(Math.abs(extraMonthly))} ${extraMonthly<0?'less':'more'} each month, adjusted for inflation, leaves liquid assets ${diff(c.liquid)} in ${finish}.`;
+  const short=B.find(x=>x.yr>=r.yr&&x.liq<0);
+  const note=c.sold?`You’d sell ${money(Math.abs(c.sold))} ${c.sold>0?'less':'more'} Stripe through ${finish}.`:`Total Stripe sales through ${finish} stay the same.`;
+  const text=short?`The preview has a funding gap in ${short.yr}. ${note}`:`${note} Total net worth, including retirement, is ${diff(c.worth)} in ${finish}.`;
+  const control=`<button data-switch-choice>${home?'Test monthly spending':'Test purchase timing'}</button>`;
+  return {title:home?'What if you waited two years to buy?':'What could you change each month?',story,tip:short?'Funding to review':'The trade-off',text,link:storyButton(home?'housing':'budget',home?'Explore housing':'Open budget'),tools:home?control:
+   `<label>Monthly spending change <select data-extra>${[-1000,-500,500,1000,2000].map(n=>`<option value="${n}" ${extraMonthly===n?'selected':''}>${signed(n)}</option>`).join('')}</select></label>`+(canDelay?control:'')};
+ }
+
+
+ const risks=[['combined','Combined shock'],['income','Income interruption'],['locked','Delayed Stripe sales'],['bear','Bear market'],['expense','Unexpected expense']];
+ function riskChapter(r,R){
+  const start=R.find(x=>x.yr>=r.yr&&x.yr>PlannerTime.year())?.yr;
+  if(!start)return {title:'No future year to test',story:'Extend the plan to run a full-year stress test.',tip:'Projection horizon',text:'Stress tests start with a full future year.',link:storyButton('open','Review the year')};
+  const combined=riskKind==='combined';
+  const shocks=[];
+  if(combined||riskKind==='income')shocks.push('Norm loses one year of pay and stock grants');
+  if(combined||riskKind==='locked')shocks.push('Stripe sales pause for two years');
+  if(combined||riskKind==='bear')shocks.push('portfolio returns are −25%, −10% and 0% over three years, with an additional 30% drop in previously held Stripe in the first year');
+  if(combined||riskKind==='expense')shocks.push('an unexpected bill costs $25,000');
+  const describe=new Intl.ListFormat('en-US',{type:'conjunction'}).format(shocks);
+  const q=FamilyOffice.scenario(P,start,riskKind);
+  const B=run(q).R,year=B.at(-1).yr;
+  const {a,b}=FamilyOffice.compare(R,B,start,year);
+  const title=b.short?`The first shortfall arrives in ${b.short}`:`Spending stays funded through ${year}`;
+  const story=`In this test starting in ${start}, ${describe}. ${b.short?'The plan cannot cover '+exact(-B.find(x=>x.yr===b.short).liq)+' in '+b.short+' after available sales.':'The lowest cash and taxable balance is '+money(b.low)+' in '+b.lowYear+'.'}`;
+  const tip=a.short?'In the original plan':'Without the shock';
+  const text=a.short?`The original plan already shows a shortfall in ${a.short}. Review that year first.`:`Cash and taxable investments bottom out at ${money(a.low)} in ${a.lowYear}. Vested Stripe stays in liquid assets, but can only fund bills when sales are allowed.`;
+  const tools=`<label>Test <select data-risk>${risks.map(([id,label])=>`<option value="${id}" ${id===riskKind?'selected':''}>${label}</option>`).join('')}</select></label>`;
+  return {title,story,tip,text,tools,link:`<button data-sim="${start}">Run 250 market paths ${icon('play')}</button>`};
+ }
+ function simulateStory(section,button){
+  storyWorker?.terminate();
+  const display=section.querySelector('.fo-result');
+  display.hidden=false;
+  const fail=()=>{display.textContent='Simulation unavailable. The scenario above uses your fixed assumptions.';button.disabled=false;storyWorker?.terminate()};
+  try{
+   const worker=storyWorker=new Worker('/family-worker.js');
+   const start=+button.dataset.sim;
+   button.disabled=true;
+   display.textContent='Comparing the same 250 market paths…';
+   worker.onerror=fail;
+   worker.onmessage=({data})=>{
+    if(worker!==storyWorker||!display.isConnected)return worker.terminate();
+    if(data.failed)return fail();
+    if(!data.result){display.textContent=`Compared ${data.done} of 250 paths…`;return}
+    const {a,b,ey,vol,goal,exRet,trials}=data.result;
+    display.innerHTML=`<strong>${b.funded} of ${trials} paths covered spending with the shock, compared with ${a.funded} without it.</strong>
+      <p>${b.reached} stressed paths stayed funded and reached ${money(goal)} in nominal net worth ${exRet?'excluding':'including'} retirement by ${ey}. The original plan did both in ${a.reached} paths.</p>
+      <small>Illustration using the same simulated annual returns in both plans, with ${Number((vol*100).toFixed(2))}% volatility.${['combined','bear'].includes(riskKind)?' The stress replaces three annual market returns starting in '+start+'.':''} Other Stripe assumptions follow the plan. These counts don’t predict how often a shock will happen.</small>`;
+    worker.terminate();button.disabled=false;
+   };
+   worker.postMessage({plan:P,start,kind:riskKind,goal:target,exRet:cockpitExRet});
+  }catch(_){fail()}
+ }
+ function tellStory(section,r,R,data,changes,label,now,month){
+  storyWorker?.terminate();storyWorker=null;
+  const prev=R.find(x=>x.yr===r.yr-1),following=R.find(x=>x.yr===r.yr+1);
+  const content=section.querySelector('.fo-body');
+  const card=chapter==='capital'?capitalChapter(r,R):chapter==='choice'?choiceChapter(r,R):
+   chapter==='risk'?riskChapter(r,R):familyChapter(r,prev,following,data,changes,label,now,month);
+  for(const b of section.querySelectorAll('[data-chapter]'))b.setAttribute('aria-pressed',String(b.dataset.chapter===chapter));
+  content.innerHTML=`<article><span class="fo-kicker">${r.yr} · ${chapter==='risk'?'Stress test':chapter==='choice'?'Preview only':'Family plan'}</span><h3>${card.title}</h3><p>${card.story}</p>
+   ${card.tools?`<div class="fo-tools">${card.tools}</div>`:''}</article>
+   <aside><b>${card.tip}</b><p>${card.text}</p>${card.link}</aside>
+   <div class="fo-result" role="status" hidden></div>`;
+  const bind=(selector,event,fn)=>{const node=content.querySelector(selector);if(node)node[event]=fn};
+  const again=selector=>{tellStory(section,r,R,data,changes,label,now,month);content.querySelector(selector)?.focus({preventScroll:true})};
+  bind('[data-risk]','onchange',e=>{riskKind=e.target.value;again('[data-risk]')});
+  bind('[data-extra]','onchange',e=>{extraMonthly=Number(e.target.value);again('[data-extra]')});
+  bind('[data-switch-choice]','onclick',()=>{spendingChoice=!spendingChoice;again('[data-switch-choice]')});
+  bind('[data-sim]','onclick',e=>simulateStory(section,e.currentTarget));
+  bind('[data-story-link]','onclick',e=>{
+   switch(e.currentTarget.dataset.storyLink){
+    case 'budget':_budgetYear=r.yr;experienceUtility('today','budget');break;
+    case 'accounts':experienceUtility('today','overview');break;
+    case 'tender':stripeTenderYear=r.yr;stripeWorkspace='assumptions';experienceUtility('stripe');break;
+    case 'housing':_homeView='housing';experienceUtility('home');break;
+    case 'open':lifeOpenYear(r.yr);break;
+   }
+  });
+ }
+
  function yearAhead(section,R){
   const now=PlannerTime.year(),month=PlannerTime.month();
-  const {choices,row:r,current,actual,complete,room,reduction,partial}=annualData(R,ledger(),P,annualChoice,now,month);
+  const data=annualData(R,ledger(),P,annualChoice,now,month);
+  const {choices,row:r,current,actual,complete,room,partial}=data;
   const yr=r.yr,upcoming=yr>now,plan=r.totEFull,margin=r.incFull-plan,prev=R.find(x=>x.yr===yr-1);
-  const label=k=>esc(({housing:'Housing',tuition:'Tuition',childcare:'Childcare',oneoff:'One-time costs & adjustments'})[k]||LIV_LABEL[k]||k);
+  const label=k=>esc(({housing:'Housing',tuition:'Tuition',childcare:'Childcare',oneoff:'One-time costs and adjustments'})[k]||LIV_LABEL[k]||k);
   const values=row=>({...row.livFullParts,housing:row.hFull,childcare:row.ccFull,tuition:row.tuFull,upkeep:row.upkeepFull||0,oneoff:row.eAdj||0});
   const before=prev?values(prev):{},lines=Object.entries(values(r)).map(([k,v])=>({k,v,d:v-(before[k]||0)}));
   const changes=lines.filter(x=>Math.abs(x.d)>=1).sort((a,b)=>Math.abs(b.d)-Math.abs(a.d));
-  const personal=PlannerDecisions.milestones(P,R).filter(m=>m.yr===yr).map(m=>esc(m.label));
-  const cashClosing=P.housingMode!=='rent'&&yr===P.homePurchaseYear?cashToClose(P.homePrice,P).total:0;
   const amount=v=>money(Math.round(v),true);
   const monthly=v=>amount(v/12);
-  const note=(title,body,action='')=>`<div class="as-note"><b>${title}</b><p>${body}</p>${action}</div>`;
-  const budgetButton=`<button data-budget="${yr}">Open ${yr} budget ${icon('expand')}</button>`;
   const openMonth=partial==null?'':amount(partial)+' recorded in '+monthLabel(now+'-'+String(month+1).padStart(2,'0'))+' so far. ';
-  let tracking='',over=[];
-  if(actual&&current){
-   over=experienceBudgetRanking(current,actual,'over').filter(x=>x.actual-x.planned>=50);
-   const delta=actual.perMonth-current.totEFull/12;
-   const remaining=12-month;
-   const status=complete?(Math.abs(delta)<1?'On plan':amount(Math.abs(delta))+'/mo '+(delta>0?'over':'under')+' plan'):'Partial history';
-   let next='Check import coverage before adjusting the budget.';
-   if(complete){
-    if(room<0)next='Already '+amount(-room*remaining)+' above the annual budget.';
-    else if(reduction>=1)next='To finish on budget, cut the monthly average by <strong>'+amount(reduction)+'</strong> to '+amount(room)+'.';
-    else next='No cut needed at this pace.';
-   }
-   tracking=note(`${now} pace · ${status}`,`${amount(actual.total)} spent · ${actual.months} verified ${actual.months===1?'month':'months'} through ${monthLabel(actual.through)}. ${next}`,
-    `<button data-spend>Review spending ${icon('expand')}</button>`);
-  }else tracking=note(now+' tracking',_spendLoading?'Reading Monarch…':month===0?openMonth+'The first comparison will appear after January closes.':openMonth+'No verified closed months available. Check your spending records.',`<button data-spend>Open spending ${icon('expand')}</button>`);
-  if(complete&&upcoming&&prev&&over.length){
-   const high=over[0];
-   const planned=(values(r)[high.key]||0)/12;
-   const difference=high.actual-planned;
-   const text=difference>=1?`If that pace continues, it would exceed the ${yr} budget for this category by ${amount(difference)}/mo. Check for one-time charges.`:`The ${yr} budget allows ${amount(planned)}/mo, enough for this year's pace.`;
-   tracking=note(`${label(high.key)} · ${amount(high.actual)}/mo this year`,text,`<button data-spend>Review spending ${icon('expand')}</button>`);
-  }
+  const over=actual&&current&&complete?experienceBudgetRanking(current,actual,'over').filter(x=>x.actual-x.planned>=50):[];
   const action=margin<0?`Cash pay leaves ${monthly(-margin)}/mo to fund from equity or savings.`:`After-tax cash pay leaves ${monthly(margin)}/mo before stock.`;
   const moves=upcoming&&prev?plan-prev.totEFull:0;
   const change=moves?'Plan for '+monthly(Math.abs(moves))+(moves>0?' more':' less')+' per month than in '+prev.yr+' on average.':'';
-  const main=upcoming&&prev?note(`${yr} spending · ${signed(plan-prev.totEFull)} vs ${yr-1}`,changes.length?changes.slice(0,3).map(x=>label(x.k)+' '+signed(x.d)+'/yr').join('<br>'):action,budgetButton):
-   note(over.length&&complete?label(over[0].key)+' · '+amount(over[0].actual-over[0].planned)+'/mo over':'Cash plan',over.length&&complete?'Largest monthly overage versus the annual average budget. Review irregular purchases first.':action,budgetButton);
   const fmt=(l,v)=>`<div><span>${l}</span><strong>${v}</strong></div>`;
-  const expanded=section.querySelector('details')?.open;
+  const tax=!upcoming&&activeScenarioIdx<0&&typeof _inbox!=='undefined'?_inbox?.taxPlan:null;
+  const reserve=tax?.projectedLiability===r.tax&&Number.isFinite(tax.shortfallVsLiability)?tax.shortfallVsLiability:null;
+  const expanded=section.querySelector('details')?.open??storyOpen;
   const previous=Array.from(section.querySelectorAll('.as-band i'),i=>Number(i.style.flexGrow));
   const mix=shares([r.hFull+r.upkeepFull,r.tuFull+r.ccFull,plan-r.hFull-r.upkeepFull-r.tuFull-r.ccFull]);
+  const chapters=[['family','Family'],['capital','Portfolio'],['choice','Decisions'],['risk','Stress test']];
   section.innerHTML=`<div class="as-top"><h2>Year ahead</h2><div class="as-tabs">${choices.map(x=>`<button data-annual="${x.yr}" aria-pressed="${yr===x.yr}">${x.yr}</button>`).join('')}</div></div>
-   <div class="as-year-body"><div class="as-year-plan"><div class="as-kicker">${yr} plan ${personal.length?' · '+personal.join(' · '):'· Full year'}</div>
+   <div class="fo-nav" role="group" aria-label="Stories for ${yr}">${chapters.map(([id,name])=>`<button data-chapter="${id}">${name}</button>`).join('')}</div>
+   <div class="fo-body"></div>
+   <div class="fo-progress"><span>${complete?`${actual.months} verified ${actual.months===1?'month':'months'} through ${monthLabel(actual.through)}. ${room<0?'Annual budget exceeded.':data.reduction>=1?'Average '+amount(room)+'/mo over the remaining months to stay on plan.':'Spending is within budget at this pace.'}`:esc(coverageText(data,now,month))}</span><button data-spend>Review spending ↗</button></div>
+   <details><summary>See the ${yr} numbers</summary>
+   <div class="as-year-plan">
    <div class="as-annual-fig" data-negative="${r.flowFull<0}">${fmt('Net cash pay',money(r.incFull))}${fmt('Spending',money(plan))}${fmt('Net incl. stock',signed(r.flowFull))}</div>
    ${mix?`<div class="as-band" aria-hidden="true">${mix.map(v=>`<i style="flex:${v}"></i>`).join('')}</div>
-   <div class="as-band-key">${['Home','Care + school','Other'].map((l,i)=>`<span>${l} ${money(mix[i]*plan)}</span>`).join('')}</div>`:''}</div>${upcoming?main+tracking:tracking+main}</div>
-   ${cashClosing?`<p class="as-issue">Home closing · ${amount(cashClosing)} separate from spending.</p>`:''}
-   <details><summary>${yr} breakdown & next steps</summary>
-   <div class="as-break"><div>${fmt('Monthly spending plan',monthly(plan))}${fmt('Household gross income',amount(r.gross))}${r.bizOverhead?fmt('Business overhead',amount(r.bizOverhead)):''}${r.preTax?fmt('Pre-tax deductions',amount(r.preTax)):''}${fmt('Income & payroll taxes',amount(r.tax))}${fmt('After-tax income incl. equity',amount(r.netTC))}${fmt('Net stock income',amount(r.netTC-r.incFull))}${fmt('Cash after spending',amount(margin))}${fmt('Net incl. stock after spending',amount(r.flowFull))}${fmt('Year-end liquid assets incl. Stripe',amount(r.liquidAssets))}${fmt('Year-end net worth '+(cockpitExRet?'ex-retirement':'incl. retirement'),amount(cpNw(r)))}
+   <div class="as-band-key">${['Home','Care + school','Other'].map((l,i)=>`<span>${l} ${money(mix[i]*plan)}</span>`).join('')}</div>`:''}</div>
+   ${r.dpOut?`<p>Closing requires another ${amount(r.dpOut)}, separate from spending.</p>`:''}
+   <div class="as-break"><div>${fmt('Monthly spending plan',monthly(plan))}${fmt('Household gross income',amount(r.gross))}${r.bizOverhead?fmt('Business overhead',amount(r.bizOverhead)):''}${r.preTax?fmt('Pre-tax deductions',amount(r.preTax)):''}${fmt('Income & payroll taxes',amount(r.tax))}${reserve==null?'':fmt('Projected tax less recorded payments, before future withholding',amount(reserve))}${r.sTotalGainTax>0?fmt('Estimated tax on Stripe sales',amount(r.sTotalGainTax)):''}${fmt('After-tax income incl. equity',amount(r.netTC))}${fmt('Net stock income',amount(r.netTC-r.incFull))}${fmt('Cash after spending',amount(margin))}${fmt('Net incl. stock after spending',amount(r.flowFull))}${fmt('Year-end liquid assets incl. Stripe',amount(r.liquidAssets))}${fmt('Year-end net worth '+(cockpitExRet?'ex-retirement':'incl. retirement'),amount(cpNw(r)))}
    <button data-open-year>Explore ${yr} ${icon('expand')}</button></div><div>
    <b>${upcoming?'Biggest changes from '+(yr-1):'Where to look first'}</b>
    ${upcoming&&prev?changes.slice(0,4).map(x=>fmt(label(x.k),signed(x.d)+'/yr')).join(''):complete&&over.length?over.slice(0,4).map(x=>fmt(label(x.key),signed(x.actual-x.planned)+'/mo')).join(''):'<p>'+action+'</p>'}
@@ -439,10 +601,14 @@ const Astra=(()=>{
    ${openMonth?'<p>'+openMonth+'Excluded from the pace calculation.</p>':''}
    ${actual?.unmappedTotal?`<p>${amount(actual.unmappedTotal)} of ${now} spending is unmapped and included in the total.</p>`:''}
    <p>Plan figures are for the full calendar year in nominal dollars. Tracking compares verified closed months against an even monthly budget. Seasonal costs can shift the pace.</p></div></div></details>`;
-  if(expanded)section.querySelector('details').open=true;
+  const details=section.querySelector('details');details.open=expanded;
+  details.ontoggle=()=>{if(details.isConnected)storyOpen=details.open};
+  const read=()=>tellStory(section,r,R,data,changes,label,now,month);
+  read();
+  for(const b of section.querySelectorAll('[data-chapter]'))b.onclick=()=>{chapter=b.dataset.chapter;read()};
   if(previous.length&&mix)redistribute(section.querySelector('.as-band'),previous);
   for(const b of section.querySelectorAll('[data-annual]'))b.onclick=()=>{annualChoice=Number(b.dataset.annual);yearAhead(section,R);section.querySelector('[aria-pressed=true]')?.focus({preventScroll:true})};
-  section.querySelector('[data-budget]').onclick=()=>{_budgetYear=yr;experienceUtility('today','budget')};
+
   section.querySelector('[data-spend]').onclick=()=>experienceUtility('today','spending');
   section.querySelector('[data-open-year]').onclick=()=>lifeOpenYear(yr);
  }
@@ -515,8 +681,8 @@ const Astra=(()=>{
    body=`The plan ends ${gap.yr} short by ${exact(-gap.liq)} after modeled sales and withdrawals.${gap.dpOut?' Closing costs and the down payment require '+exact(gap.dpOut)+' that year.':''}`;
   }else if(!complete){
    const free=(focus.incFull-focus.totEFull)/12;
-   title=`${focus.yr} cash plan · ${exact(Math.abs(free))}/mo ${free<0?'to fund':'left'}`;
-   body=`After planned spending, before stock and asset sales. ${!current?'This year falls outside the selected plan.':mo===0?'Tracking starts after January closes.':_spendLoading?'Checking spending history…':'Spending history is incomplete, so actual pace is unavailable.'}`;
+   title=free<0?`Cash pay falls short in ${focus.yr}`:`Cash pay covers ${focus.yr} spending`;
+   body=`The ${focus.yr} plan leaves ${exact(Math.abs(free))} a month ${free<0?'to fund':'after expenses'}, before stock and any closing payment. ${coverageText(d,now,mo)}`;
   }else if(status==='exceeded'){
    title=`Spending has passed the ${now} budget`;
    body=`Through ${through}, spending totaled ${exact(actual.total)}, ${exact(actual.total-current.totEFull)} above the full-year plan. Review large purchases before changing recurring expenses.`;
@@ -581,6 +747,7 @@ const Astra=(()=>{
   if(activeTab==='cockpit'){
    const root=document.querySelector('.cockpit');
    if(!root?.querySelector('.cp-position')||!R?.length)return;
+   cleanup.push(()=>{storyWorker?.terminate();storyWorker=null});
    position(root,R);
    const hero=document.createElement('section');
    hero.className='cf-hero';hero.setAttribute('aria-label','Family briefing');

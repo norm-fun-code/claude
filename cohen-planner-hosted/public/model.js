@@ -791,6 +791,7 @@ function run(p,rets,compiledGrants){
       normCash=normWorking?fi.normIncome*(1+fi.normGrowth)**years*earnings:normLate?fi.normLateIncome*(1+fi.normLateGrowth)**(normAge-fi.normLateStart)*earnings:0;
       // January 1 exit: unvested awards forfeit unless a documented annual continuation is entered.
       normStock=sharedReturn?0:Math.max(0,Number(fi.vests?.[yr]||0));eqYear=null;
+      normCash*=normScale;normStock*=normScale;
       if(fi.normType==='consulting'){fiNormOH=normCash>0?fi.consultingOverhead*(1+(p.expenseInflation||0))**years:0;fiNormSE=Math.max(0,normCash-fiNormOH);}
       nancyGross=nancyWorking?fi.nancyIncome*(1+fi.nancyGrowth)**years*earnings:nancyLate?fi.nancyLateIncome*(1+fi.nancyLateGrowth)**(nancyAge-fi.nancyLateStart)*earnings:0;nancyIsSolo=true;
       nancyOH=nancyGross>0?p.nancyPracticeOverhead:0;
@@ -874,7 +875,7 @@ function run(p,rets,compiledGrants){
     // A shared FI portfolio earns one return from January of the exit year.
     // Simulation draws already incorporate the applicable year's mean.
     const ordinaryRet=rets?rets[yIdx]:sharedReturn?fi.portfolioReturn:p.investReturn;
-    const retFull=fiOn&&fi.stress==='downturn'&&yr===fi.transitionYear?-.30:ordinaryRet;
+    const retFull=Number.isFinite(shock.market)?shock.market:fiOn&&fi.stress==='downturn'&&yr===fi.transitionYear?-.30:ordinaryRet;
     // The opening balance already contains this year's market moves up to the observation
     // date, so only the remainder of the year may be compounded onto it. Compounded, not
     // scaled: a third of a year at 6% is (1.06)^(1/3)−1, not 2%.
@@ -1012,7 +1013,7 @@ function run(p,rets,compiledGrants){
     // A one-off for this year alone — see expenseAdjFor. It is real spending, so it lands in
     // the total the cash waterfall and the net-flow figure are computed from, not in a note
     // beside it.
-    const eAdj=(frozen?frozen.oneoff:expenseAdjFor(p,yr,sy)+probeAdjFor(p,yr)+itemAdds.oneOff)+fiHealth;
+    const eAdj=(frozen?frozen.oneoff:expenseAdjFor(p,yr,sy)+probeAdjFor(p,yr)+itemAdds.oneOff)+fiHealth+(frozen?0:(shock.surprise||0));
     const totE=h+upkeep+Math.round(liv)+Math.round(cc)+Math.round(tu)+eAdj;
     // Same summing discipline: rounded components summed, never a rounded raw sum.
     const totEFull=hFull+upkeepFull+Math.round(livFull)+Math.round(ccFull)+Math.round(tuFull)+eAdj;
@@ -1055,7 +1056,8 @@ function run(p,rets,compiledGrants){
     // Keep tax lots and tender liquidity rules intact for actual sales.
     const markRate=sharedReturn?ret:yIdx>0?(grantLedger?grantLedger.prices[yr].tender/grantLedger.prices[yr-1].tender-1:simplePrices?simplePrices[yr].tender/simplePrices[yr-1].tender-1:0):0;
     const stripeSalesBlocked=!!shock.stripeSalesBlocked||(fiOn&&fi.stress==='combined'&&yr<fi.transitionYear+2);
-    const saleBudget=stripeSalesBlocked?0:liquidityModule.raisableInYear(yr,{heldValue:lotsValue(lots)*(1+markRate),vestPerQuarter:normStockNet/4,vestByQuarter},p);
+    const haircut=Math.min(1,Math.max(0,shock.heldHaircut||0));
+    const saleBudget=stripeSalesBlocked?0:liquidityModule.raisableInYear(yr,{heldValue:lotsValue(lots)*(1+markRate)*(1-haircut),vestPerQuarter:normStockNet/4,vestByQuarter},p);
     // Only the vests still AHEAD of the observation date are in play. The ones that already
     // landed were sold or kept months ago, and either way their effect is inside the opening
     // balances — offering them to the waterfall again would fund the rest of the year twice.
@@ -1081,7 +1083,7 @@ function run(p,rets,compiledGrants){
     // the next tender falls in the following row.
     const marked=sharedReturn?ret:grantLedger?markRate:(yIdx>0?(simplePrices?simplePrices[yr].tender/simplePrices[yr-1].tender-1:stripeReturn(p,yIdx-1)):0);
     const stripePreGrowth=lotsValue(lots);
-    if(marked)for(const L of lots)L.v*=(1+marked);
+    if(marked||haircut)for(const L of lots)L.v*=(1+marked)*(1-haircut);
     if(fiOn&&fi.stress==='combined'&&yr===fi.transitionYear)for(const L of lots)L.v*=.7;
     const stripeAppr=lotsValue(lots)-stripePreGrowth;
     // A new assumed return changes the price of existing shares, never their count.

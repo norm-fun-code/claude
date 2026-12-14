@@ -117,3 +117,8 @@ describe('Family briefing',()=>{
   expect(M.run(base).R.find(x=>x.yr===2029).dpOut).toBeGreaterThan(0);
  });
 });
+
+it('distinguishes entirely absent months from unverified transactions',()=>{
+ const src={...ledger,coverage:{completeMonths:[]},months:ledger.months.filter(m=>m.month!=='2026-02')};
+ expect(annualData(rows,src,plan,null,2026,2)).toMatchObject({unverified:['2026-01'],missing:['2026-02'],complete:false});
+});
