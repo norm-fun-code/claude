@@ -71,7 +71,27 @@ describe('Private daily checks',()=>{
  it('exposes only the time, status, coverage and approved topics',async()=>{
   const date=new Date();
   const db={query:async()=>({rows:[{completed_at:date,signal:{status:'review',topics:['concentration','secret'],amount:987654}}]})};
-  expect(await Daily.latest(db)).toEqual({checkedAt:date.toISOString(),status:'review',topics:['concentration'],coverageIssue:false});
+  expect(await Daily.latest(db)).toEqual({checkedAt:date.toISOString(),status:'review',topics:['concentration'],coverageIssue:false,baseline:'live'});
   expect(await Daily.latest({query:async()=>({rows:[]})})).toEqual({status:'unavailable'});
  });
+});
+
+it('uses a unique saved Base when the household has only a selected what-if',async()=>{
+ const testCase={name:'Base case',params:{...p,investReturn:.06}};
+ const db={query:async()=>({rows:[testCase,{name:'Optimistic',params:{investReturn:.14}}]})};
+ const selected={P:{...p,investReturn:.14},activeScenarioIdx:1};
+ const result=await Daily.baseline(db,selected);
+ expect(result.source).toBe('base');
+ expect(result.plan.investReturn).toBe(.06);
+ expect(M.run(result.plan).R[0].netWorth).toBeTypeOf('number');
+ expect((await Daily.baseline(db,{...selected,livePlanParams:p})).source).toBe('live');
+ expect(await Daily.baseline({query:async()=>({rows:[testCase,testCase]})},selected)).toBeNull();
+});
+it('runs after the core sync even when separate holdings detail is unavailable',async()=>{
+ const now='2026-12-13T15:00:00Z',source={ok:true,asOf:now},log=[];
+ const service=Daily.createReview({clock:()=>Date.parse(now),notify:m=>log.push(m),
+  context:async()=>ctx,db:{query:async()=>({rows:[],rowCount:1})},
+  jobs:{status:async()=>({sources:{balances:source,transactions:source,holdings:{ok:false}}})}});
+ await service.tick();
+ expect(log[0]).toContain('2026-12-13 review');
 });

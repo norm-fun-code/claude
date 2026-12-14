@@ -3,6 +3,24 @@ const Monitors=require('./public/monitors');
 const Time=require('./public/planner-time');
 const crypto=require('node:crypto');
 
+// Older sessions sometimes saved only the selected what-if. Rebuild the
+// canonical Base case using the same shared facts as the browser. Never
+// promote an arbitrary selected scenario or change saved assumptions.
+async function baseline(db,state){
+ if(state?.livePlanParams)return {plan:state.livePlanParams,source:'live'};
+ if(!state?.P)return null;
+ if(!state.activeScenarioId&&!(state.activeScenarioIdx>=0))return {plan:state.P,source:'live'};
+ const {scenarioKey}=require('./audited-comp-scenarios');
+ const candidates=(await db.query('SELECT name,params FROM scenarios')).rows.filter(
+  row=>scenarioKey(row.name)==='base'&&row.params&&!row.params._archived);
+ if(candidates.length!==1)return null;
+ const facts=state.P;
+ const observed=require('./public/opening').withObserved(candidates[0].params,facts);
+ const withGrants=require('./public/stripe-grants').withFacts(observed,facts.stripeGrants);
+ const shared=require('./public/shared-lines').attach(withGrants,facts);
+ return {plan:{...shared,locationConfig:facts.locationConfig},source:'base'};
+}
+
 // Store the full review behind the same login as Watchlist. The external
 // notification signal contains no amounts, account IDs or free-form text.
 function review(ctx,states,previous){
@@ -21,10 +39,10 @@ function review(ctx,states,previous){
  const status=fresh.some(a=>a.severity==='critical')?'urgent':fresh.length?'review':issue?'incomplete':'quiet';
  const headline=flags.length?flags.slice(0,3).map(a=>a.title).join('\n'):'No open warnings from the checks that ran.';
  const complete=detection.complete&&!issue;
- const narrative='Live plan · '+today+'\n'+headline+(issue?'\nCoverage is incomplete. Review data sources before relying on these checks.':'');
+ const narrative=(ctx.baseline==='base'?'Base case':'Live plan')+' · '+today+'\n'+headline+(issue?'\nCoverage is incomplete. Review data sources before relying on these checks.':'');
  const openKeys=flags.map(key).sort();
  const fingerprint=crypto.createHash('sha256').update(JSON.stringify(openKeys)).digest('hex').slice(0,14);
- return {detection:{...detection,complete,openKeys,signal:{status,fingerprint,topics,coverageIssue:!!issue}},narrative,complete};
+ return {detection:{...detection,complete,openKeys,signal:{status,fingerprint,topics,coverageIssue:!!issue,baseline:ctx.baseline||'live'}},narrative,complete};
 }
 function createReview({db,context,jobs,clock=Date.now,notify=console.log}){
  let busy=false,finished='',lastTry=0,reported='',timer;
@@ -85,7 +103,7 @@ async function latest(db){
  const {rows}=await db.query("SELECT completed_at,detection->'signal' AS signal FROM briefings WHERE id LIKE 'daily_%' AND status='ready' ORDER BY generated_at DESC LIMIT 1");
  const row=rows[0],s=row?.signal;
  if(!s||!row.completed_at||!['quiet','review','urgent','incomplete'].includes(s.status))return {status:'unavailable'};
- return {checkedAt:row.completed_at.toISOString(),status:s.status,coverageIssue:!!s.coverageIssue,
+ return {checkedAt:row.completed_at.toISOString(),status:s.status,coverageIssue:!!s.coverageIssue,baseline:s.baseline==='base'?'base':'live',
   topics:(s.topics||[]).filter(k=>Object.values(Monitors.KIND).includes(k))};
 }
-module.exports={createReview,review,latest};
+module.exports={createReview,review,latest,baseline};

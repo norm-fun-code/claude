@@ -1448,9 +1448,17 @@ async function buildMonitorContext(today,{live=false}={}) {
   const planRes = await db.query('SELECT state FROM planner_state WHERE id = 1');
   const state = planRes.rows[0] && planRes.rows[0].state;
   if (!state || !state.P) { ctx.sources.plan = 'missing'; return ctx; }
-  const selected=live?(state.livePlanParams||(state.activeScenarioIdx>=0?null:state.P)):state.P;
-  if(!selected){ctx.sources.plan='missing';return ctx}
-  ctx.P = migrateP(selected);
+  const selection=live?await require('./daily-review').baseline(db,state):{plan:state.P};
+  if(!selection){ctx.sources.plan='missing';return ctx}
+  ctx.baseline=selection.source;
+  ctx.P = migrateP(selection.plan);
+  if(ctx.baseline==='base'){
+    // Use the shipped defaults for fields that predate the saved case.
+    const source=fs.readFileSync(path.join(__dirname,'public','index.html'),'utf8');
+    const defaults=source.match(/const D=(\{[\s\S]*?\n\});/);
+    if(!defaults)throw Error('Missing model defaults');
+    ctx.P={...vm.runInNewContext('('+defaults[1]+')'),...ctx.P};
+  }
   try {
     const out = runModel(ctx.P);
     ctx.R = out.R;
