@@ -263,7 +263,7 @@
         accounts: { ...summary, asOf: now, complete: true },
         spending: { completeMonths: coverage.completeMonths.slice(-6), monthlyExpense: avg },
         pace, pendingStripeSale: R[0] ? (R[0].sSold || 0) + (R[0].sHold || 0) : 0 };
-      const detection = E.Monitors.detect(ctx);
+      const detection = E.Monitors.current(ctx);
       const prioritized = E.Monitors.prioritize(detection.alerts, {}, { today, limit: 3 });
       const opportunities = E.TaxPlan ? E.TaxPlan.screenOpportunities({ P, R, marginalRate: ctx.marginalRate }) : [];
       inbox = { generatedAt: detection.generatedAt, ...prioritized,

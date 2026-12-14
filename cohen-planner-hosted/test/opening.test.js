@@ -138,7 +138,19 @@ describe('the plan stops holding a second copy of the accounts', () => {
     const fn = html.slice(html.indexOf('function syncOpeningFromAccounts'), html.indexOf('async function takeWealthSnapshot'));
     expect(fn).toContain('P=out.P;');
     expect(fn).toContain('savePlannerState()');
-    expect(fn).toContain('if(!out.dirty)return;');   // no save loop when nothing moved
+  });
+
+  it('advances the observed date once per Eastern day even when balances hold still', () => {
+    const fn = html.slice(html.indexOf('function syncOpeningFromAccounts'), html.indexOf('async function takeWealthSnapshot'));
+    const summary=sum();
+    let writes=0;
+    const env={window:{PlannerOpening:O},PlannerOpening:O,PlannerTime:require('../public/planner-time'),
+      _planLoaded:true,P:{...O.syncOpening(P,summary,true).P,planStartYear:2026,observedOn:'2026-12-12'},
+      _ovw:{summary,asOf:'2026-12-14T02:30:00Z',capabilities:{balances:{available:true}}},
+      rebuildScenarioResults(){},buildControls(){},savePlannerState(){writes++},showToast(){}};
+    require('node:vm').runInNewContext(fn+';syncOpeningFromAccounts();syncOpeningFromAccounts()',env);
+    expect(env.P.observedOn).toBe('2026-12-13');
+    expect(writes).toBe(1);
   });
 
   it('says what changed instead of moving the numbers quietly', () => {

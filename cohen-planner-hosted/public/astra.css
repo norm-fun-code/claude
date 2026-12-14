@@ -516,3 +516,24 @@ body[data-experience] :is(.ui-rise,.reveal,.hero-eyebrow .dot){animation:none}
 #advLog article span{display:block;font:600 12px var(--body);color:var(--accent);margin-bottom:6px}
 @media(max-width:420px){.memo-controls button{padding:9px 8px}.memo-controls label{font-size:0}}
 .memo-controls label[hidden]{display:none}
+.memo-tested{margin:18px 0;color:var(--t2);font-variant-numeric:tabular-nums}
+#advNotes .memo-tested table{width:100%;table-layout:fixed;border-collapse:collapse;min-width:0;font:500 14px/1.45 var(--body)}
+.memo-tested caption{font-weight:600;color:var(--pine);text-align:left;padding-bottom:9px}
+#advNotes .memo-tested :is(th,td){text-align:left;white-space:normal;overflow-wrap:anywhere;border:0;border-top:var(--as-border);padding:12px 9px;color:inherit;background:none;position:static;text-transform:none;letter-spacing:normal;font:inherit}
+#advNotes .memo-tested thead th{font-size:12px}
+#advNotes .memo-tested :is(th,td):last-child{text-align:right;width:38%}
+.memo-tested .memo-chosen{background:var(--s2);color:var(--pine)}
+.memo-tested small{display:block;font-size:11px;color:var(--accent);font-weight:600}
+@media(max-width:540px){
+ .memo-nav:has(button:nth-child(4)){display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+ .memo-nav button{padding:12px 0}
+ #advNotes .memo-tested table{font-size:12px}
+ #advNotes .memo-tested :is(th,td){padding:9px 3px}
+ #advNotes .memo-tested thead th{font-size:11px}
+}
+.basis-setting{border-top:var(--as-border);margin-top:16px;padding-top:16px;color:var(--t2);font:400 14px/1.55 var(--body)}
+.basis-setting label{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:600;color:var(--pine)}
+.basis-setting span{white-space:nowrap}
+#controls .basis-setting input{display:inline-block;width:92px;font-size:16px;text-align:right}
+.basis-setting p{margin:9px 0 5px}
+.basis-setting small{display:block;font-size:13px}

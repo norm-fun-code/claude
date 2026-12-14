@@ -12,6 +12,7 @@
 //   • A briefing that failed must not leave the previous one looking current.
 
 (function(root){
+  const Time=typeof module!=='undefined'&&module.exports?require('./planner-time.js'):root.PlannerTime;
 
   const ALERT_STATES=['open','dismissed','snoozed','resolved'];
 
@@ -75,7 +76,7 @@
     // Counted in CALENDAR days, not 24-hour blocks. A briefing written at 6am on the 8th is
     // two days old on the 10th; measuring elapsed hours would floor that to one and
     // understate the staleness by a day, which is the direction that misleads.
-    const dayOf=t=>Date.parse(String(t).slice(0,10)+'T00:00:00.000Z');
+    const dayOf=t=>Date.parse(Time.day(t)+'T00:00:00.000Z');
     const ageDays=ready&&ready.generatedAt
       ?Math.round((dayOf(now||new Date().toISOString())-dayOf(ready.generatedAt))/86400000)
       :null;
@@ -97,10 +98,10 @@
         :!ready&&running?'Generating the first briefing.'
         :!ready?'No briefing has been generated yet.'
         :failing
-          ?`Showing the briefing from ${ready.generatedAt.slice(0,10)}. The most recent attempt failed${mostRecent.error?`: ${mostRecent.error}`:'.'} — this is not current.`
-          :running?`Showing the briefing from ${ready.generatedAt.slice(0,10)} while a new one is generated.`
+          ?`Showing the briefing from ${Time.day(ready.generatedAt)}. The most recent attempt failed${mostRecent.error?`: ${mostRecent.error}`:'.'} — this is not current.`
+          :running?`Showing the briefing from ${Time.day(ready.generatedAt)} while a new one is generated.`
           :ageDays>0
-            ?`Briefing from ${ready.generatedAt.slice(0,10)}, ${ageDays} day${ageDays===1?'':'s'} old.`
+            ?`Briefing from ${Time.day(ready.generatedAt)}, ${ageDays} day${ageDays===1?'':'s'} old.`
             :'Briefing generated today.',
       // A briefing built while monitors were skipped is worth less than one built over a
       // full picture, and the difference has to survive into the UI.

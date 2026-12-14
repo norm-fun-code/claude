@@ -42,14 +42,14 @@ describe('Annual stories',()=>{
  });
 });
 const ctx={today:'2026-12-13',P:{planStartYear:2026,housingMode:'rent',liquidReserveFloor:500000},
- R:[{yr:2027,liq:250000,sEnd:0,nw:250000}],sources:{plan:'ok',accounts:'ok',spending:'ok'}};
+ R:[{yr:2026,liq:250000,sEnd:0,nw:250000}],sources:{plan:'ok',accounts:'ok',spending:'ok'}};
 describe('Private daily checks',()=>{
  it('alerts once, respects dismissal and escalates a real shortfall',()=>{
   const first=Daily.review(ctx,{}).detection;
   expect(first.signal.status).toBe('review');
   expect(Daily.review(ctx,{},first).detection.signal.status).toBe('quiet');
   expect(Daily.review(ctx,{[first.priorities[0].key]:{state:'dismissed'}}).detection.signal.status).toBe('quiet');
-  const urgent=Daily.review({...ctx,P:{housingMode:'rent'},R:[{yr:2027,liq:-10}]},{},first);
+  const urgent=Daily.review({...ctx,P:{housingMode:'rent'},R:[{yr:2026,liq:-10}]},{},first);
   expect(urgent.detection.signal.status).toBe('urgent');
   expect(Daily.review({...ctx,sources:{plan:'ok'}},{},first).detection.signal.status).toBe('incomplete');
  });
@@ -70,7 +70,7 @@ describe('Private daily checks',()=>{
  });
  it('exposes only the time, status, coverage and approved topics',async()=>{
   const date=new Date();
-  const db={query:async()=>({rows:[{completed_at:date,signal:{status:'review',topics:['concentration','secret'],amount:987654}}]})};
+  const db={query:async()=>({rows:[{completed_at:date,signal:{scope:'calendar-v1',year:require('../public/planner-time').year(date),status:'review',topics:['concentration','secret'],amount:987654}}]})};
   expect(await Daily.latest(db)).toEqual({checkedAt:date.toISOString(),status:'review',topics:['concentration'],coverageIssue:false,baseline:'live'});
   expect(await Daily.latest({query:async()=>({rows:[]})})).toEqual({status:'unavailable'});
  });
@@ -123,10 +123,94 @@ describe('Advisor and Overview share calendar-year evidence',()=>{
   expect(Advice.review({housingMode:'rent'},rows,2027,M.run).notes[0].id).toBe('gap');
  });
  it('signals a due decision once without disclosing its title',()=>{
-  const c={...ctx,decisions:[{id:'test',title:'Private note',reviewBy:ctx.today}],R:[{yr:2027,liq:900000}]};
+  const c={...ctx,decisions:[{id:'test',title:'Private note',reviewBy:ctx.today}],R:[{yr:2026,liq:900000}]};
   const a=Daily.review(c,{}).detection;
   expect(a.signal).toMatchObject({status:'review',topics:['decisionReview']});
   expect(JSON.stringify(a.signal)).not.toContain('Private note');
   expect(Daily.review(c,{},a).detection.signal.status).toBe('quiet');
  });
+});
+
+const Monitors=require('../public/monitors');
+describe('Watchlist and private daily review share one Eastern calendar year',()=>{
+ const later={yr:2032,liq:-500000,sPct:.8,dpOut:750000};
+ const safe={yr:2026,liq:700000,nw:1000000,sPct:.1};
+ const plan={...ctx.P,housingMode:'buy',homePurchaseYear:2032,homePrice:2e6,concentrationThreshold:.35};
+ const long={...ctx,P:plan,R:[safe,later],decisions:[{id:'home',title:'2032 purchase',
+  reconsiderWhen:[{metric:'liquidFloor',op:'lt',value:0},{metric:'homePrice',op:'gt',value:1e6}]}]};
+ it('excludes future home, concentration and reserve breaches from all alert surfaces',()=>{
+  expect(Monitors.detect(long).alerts.length).toBeGreaterThan(1);
+  const d=Daily.review(long,{}).detection;
+  expect(d.signal.status).toBe('quiet');
+  expect(JSON.stringify(d)).not.toContain('2032');
+  expect(d.openKeys).toEqual([]);
+ });
+ it('preserves the current warning even when a later year is much worse',()=>{
+  const d=Daily.review({...long,R:[...ctx.R,later]},{}).detection;
+  expect(d.signal.status).toBe('review');
+  expect(d.priorities[0].year).toBe(2026);
+  expect(d.priorities[0].severity).toBe('warning');
+ });
+ it('keeps imminent closings and ignores completed quarters',()=>{
+  const home={...ctx,P:{...plan,homePurchaseYear:2026,homePurchaseQuarter:4},R:[{...safe,dpOut:750000}],
+   liquidity:{purchaseQuarter:p=>p.homePurchaseQuarter,fundingCheck:()=>({fundable:false,shortfall:200000,available:550000,fromStripe:0})}};
+  expect(Daily.review(home,{}).detection.signal.status).toBe('urgent');
+  expect(Daily.review({...home,P:{...home.P,homePurchaseQuarter:3}},{}).detection.signal.status).toBe('quiet');
+ });
+ it('rolls over at New York midnight and never substitutes a later year for missing data',()=>{
+  const c={...long,R:[safe,{yr:2027,liq:-20}],taxPlan:{quarterlyPayment:1000},decisions:[]};
+  expect(Monitors.current({...c,today:'2027-01-01T04:59:59Z'}).alerts).toHaveLength(0);
+  expect(Monitors.current({...c,today:'2027-01-01T05:00:00Z'}).alerts[0].year).toBe(2027);
+  expect(Daily.review({...c,R:[later]},{}).detection.signal.status).toBe('incomplete');
+ });
+ it('blocks obsolete, stale and prior-calendar-year briefings',async()=>{
+  const now=Date.parse('2027-01-01T05:00:00Z');
+  const s=Daily.review(ctx,{}).detection.signal;
+  expect(Daily.isCurrent(s,new Date(now-1000),now)).toBe(false);
+  expect(Daily.isCurrent(s,new Date(now-37*3600000),now-60000)).toBe(false);
+  const db={query:async()=>({rows:[{completed_at:new Date(),signal:{status:'urgent'}}]})};
+  expect(await Daily.latest(db)).toEqual({status:'unavailable'});
+ });
+ it('puts a due review ahead of a year-end observation with the same severity',()=>{
+  const a=[{key:'later',severity:'info',year:2026},{key:'due',severity:'info',dueDate:ctx.today}];
+  expect(Monitors.prioritize(a,{},{today:ctx.today}).priorities[0].key).toBe('due');
+ });
+});
+describe('Opportunity comparisons and purchasing power',()=>{
+ it('rechecks the later closing under the same sales pause without editing the original',()=>{
+  const q={...p,startingLiquid:900000,homePurchaseYear:2030,housingMode:'buy',planEndYear:2058};
+  const saved=JSON.stringify(q);
+  const out=Advice.scan(q,M.run(q).R,2027,M.run);
+  expect(out.pause.gap).toBeTruthy();
+  expect(out.options.find(o=>o.label==='Buy in 2032')).toMatchObject({pass:true,pause:{sales:0,gap:null}});
+  expect(JSON.stringify(q)).toEqual(saved);
+ });
+ it('limits one-offs to annual cash and rejects an option with a later shortfall',()=>{
+  const q={housingMode:'rent',liquidReserveFloor:500};
+  const run=x=>({R:[2027,2028,2029].map(yr=>({yr,incFull:10000,totEFull:3000,
+   liq:x.headroomShift>=5000&&yr===2029?-1000:10000,liquidAssets:10000,netWorth:10000}))});
+  const out=Advice.scan(q,run(q).R,2027,run);
+  expect(out.best).toBe('$2,500 once');
+  expect(out.options.at(-1)).toMatchObject({cost:5000,pass:false});
+ });
+ it('matches inflation and retirement settings for goals',()=>{
+  const model={run:()=>({R:[{yr:2027,netWorth:110,nw:90,liq:20}]})};
+  const sim=(real,exRet)=>Office.simulate({...p,expenseInflation:.2},2027,'expense',100,exRet,1,model,FI,null,real).a;
+  expect(sim(false,false).reached).toBe(1);
+  expect(sim(true,false).reached).toBe(0);
+  expect(sim(false,true).reached).toBe(0);
+ });
+});
+
+it('keeps brokerage basis separate from Stripe in the closing check',()=>{
+ const outputs=[];
+ const liquidity={purchaseQuarter:()=>4,fundingCheck:(input,p)=>{
+  outputs.push([input.otherCash,p.costBasisPct]);
+  return {fundable:true,fromStripe:0,available:input.otherCash};
+ }};
+ for(const costBasisPct of [.5,.75])Monitors.current({...ctx,liquidity,
+  P:{...ctx.P,housingMode:'buy',homePurchaseYear:2026,startingLiquid:600000,startingStripeEquity:100000,
+   stripeStartingBasisPct:.8,costBasisPct,capGainsTaxRate:.2},
+  R:[{yr:2026,liq:600000,dpOut:10000}]});
+ expect(outputs).toEqual([[90000,.8],[95000,.8]]);
 });

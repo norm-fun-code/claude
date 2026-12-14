@@ -51,7 +51,7 @@
  }
  // Paired paths use the same random draws so the difference reflects the
  // household decision. A fixed seed makes a rerun on the same plan reproducible.
- function simulate(p,start,kind,goal,exRet,trials,M,FI,progress){
+ function simulate(p,start,kind,goal,exRet,trials,M,FI,progress,real=false){
   const base=prepare(p,M,FI),alt=prepare(scenario(p,start,kind),M,FI);
   const sy=base.planStartYear||2026,ey=base.planEndYear||2058,vol=base.mcVol??.14;
   let seed=701203;
@@ -68,14 +68,15 @@
    if(!rows.length||rows.some(r=>!Number.isFinite(r.netWorth+r.liq)))throw Error('Invalid simulation');
    if(rows.some(r=>r.liq<0))return;
    counts.funded++;
-   if(rows.some(r=>r.yr>=start&&(exRet?r.nw:r.netWorth)>=goal))counts.reached++;
+   // Use the same target definition as Life paths, even before the shock.
+   if(rows.some(r=>(exRet?r.nw:r.netWorth)/(real?(1+(base.expenseInflation??.03))**(r.yr-sy):1)>=goal))counts.reached++;
   }
   for(let i=0;i<trials;i++){
    const returns=Array.from({length:ey-sy+1},(_,j)=>sample(sy+j));
    score(base,returns,a);score(alt,returns,b);
    if((i+1)%25===0)progress?.(i+1);
   }
-  return {a,b,trials,ey,vol,goal,exRet};
+  return {a,b,trials,ey,vol,goal,exRet,real,sy};
  }
  const api={sales,compare,scenario,careMonths,simulate,prepare};
  if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.FamilyOffice=api;

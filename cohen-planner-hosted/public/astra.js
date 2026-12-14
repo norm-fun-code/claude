@@ -269,7 +269,7 @@ const Astra=(()=>{
   el('#as-dollars').onclick=()=>toggleInflation();
   all('[data-series]').forEach(b=>b.onclick=()=>{metric=b.dataset.series;update(false)});
   const events=PlannerDecisions.milestones(P,R);
-  const lowest=R.reduce((a,b)=>a.liquidAssets<=b.liquidAssets?a:b);
+  const lowest=R.reduce((a,b)=>deflate(a.liquidAssets,a.yr)<=deflate(b.liquidAssets,b.yr)?a:b);
   events.push({yr:lowest.yr,label:'Lowest liquid assets',kind:'low'});
   el('.as-dates').innerHTML=events.filter(e=>['low','home'].includes(e.kind)||e.label.startsWith('Peak')||e.label.startsWith('Baby')).sort((a,b)=>a.yr-b.yr).map(e=>`<button data-year="${e.yr}">${esc(e.label.replace('Move into your home','Home purchase').replace(' arrives',''))} <b>${e.yr}</b></button>`).join('');
   if(later)el('.as-dates').insertAdjacentHTML('afterbegin','<button hidden data-postponed data-year=""></button>');
@@ -321,7 +321,15 @@ const Astra=(()=>{
     el('.as-track').scrollIntoView({block:'nearest',behavior:reduced.matches?'instant':'smooth'});
    };
   }
-  el('.as-target select').onchange=e=>{target=Number(e.target.value);outcome()};
+  el('.as-target select').onchange=e=>{
+   target=Number(e.target.value);outcome();
+   if(chapter==='risk'){
+    storyWorker?.terminate();storyWorker=null;
+    const result=root.querySelector('.fo-result'),button=root.querySelector('[data-sim]');
+    if(button)button.disabled=false;
+    if(result&&!result.hidden)result.textContent='Target changed to '+money(target)+'. Run the comparison again for this target.';
+   }
+  };
   function update(simulate){
    dirty=draft.rate!==P.investReturn||draft.spend!==0||(buy&&draft.price!==P.homePrice)||draft.delay>0;
    if(later)el('.cf-purchase select').value=draft.delay;
@@ -522,13 +530,13 @@ const Astra=(()=>{
     if(worker!==storyWorker||!display.isConnected)return worker.terminate();
     if(data.failed)return fail();
     if(!data.result){display.textContent=`Compared ${data.done} of 250 paths…`;return}
-    const {a,b,ey,vol,goal,exRet,trials}=data.result;
+    const {a,b,ey,vol,goal,exRet,trials,real,sy}=data.result;
     display.innerHTML=`<strong>${b.funded} of ${trials} paths covered spending with the shock, compared with ${a.funded} without it.</strong>
-      <p>${b.reached} stressed paths stayed funded and reached ${money(goal)} in nominal net worth ${exRet?'excluding':'including'} retirement by ${ey}. The original plan did both in ${a.reached} paths.</p>
+      <p>${b.reached} stressed paths stayed funded and reached ${money(goal)} in net worth (${real?sy+" dollars":"nominal dollars"}) ${exRet?'excluding':'including'} retirement by ${ey}. The original plan did both in ${a.reached} paths.</p>
       <small>Illustration using the same simulated annual returns in both plans, with ${Number((vol*100).toFixed(2))}% volatility.${['combined','bear'].includes(riskKind)?' The stress replaces three annual market returns starting in '+start+'.':''} Other Stripe assumptions follow the plan. These counts don’t predict how often a shock will happen.</small>`;
     worker.terminate();button.disabled=false;
    };
-   worker.postMessage({plan:P,start,kind:riskKind,goal:target,exRet:cockpitExRet});
+   worker.postMessage({plan:P,start,kind:riskKind,goal:target,exRet:cockpitExRet,real:inflationView});
   }catch(_){fail()}
  }
  function tellStory(section,r,R,data,changes,label,now,month){
@@ -621,7 +629,7 @@ const Astra=(()=>{
   const data=annualData(R,spend,p,null,now,month);
   const {current,actual,complete,room}=data;
   const next=R.find(r=>r.yr===now+1);
-  const horizon=R.filter(r=>r.yr>=now);
+  const horizon=R.filter(r=>r.yr>=now&&r.yr<=now+1);
   const gap=horizon.find(r=>r.liq<0);
   const home=p.housingMode!=='rent'&&horizon.find(r=>r.yr===p.homePurchaseYear);
   const tenderYear=month<=1?now:now+1;

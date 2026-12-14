@@ -104,7 +104,7 @@ describe('Family briefing',()=>{
   expect(read(24000,ledger,{housingMode:'rent'},{fiActive:true}).action).toBe('budget');
  });
  it('does not offer a future tender after stock income stops',()=>{
-  expect(read(24000,ledger,{}, {sGross:0}).action).toBe('home');
+  expect(read(24000,ledger,{}, {sGross:0}).action).toBe('budget');
   expect(read(24000,ledger,{housingMode:'rent'},{sGross:0}).action).toBe('budget');
  });
  it('keeps the original purchase and moves the preview closing payment by two years',()=>{

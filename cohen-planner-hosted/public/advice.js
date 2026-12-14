@@ -24,6 +24,90 @@
     ` That leaves ${usd(monthly)} a month on average before counting Stripe shares.`;
   return {year,margin,monthly,closing,extra,care:care||null,title,story:story+note};
  }
+ // Compare the same sales freeze across all candidates. A later purchase
+ // must still occur inside the freeze, and every projection runs to the end.
+ function scan(p,rows,year,run){
+  const end=rows.at(-1).yr;
+  if(typeof run!=='function'||year>=end||p._fiPrepared||p._annualStress||p.headroomShift)return null;
+  const start=rows.find(r=>r.yr===year);
+  if(!start||start.stubFrac<1||rows.some(r=>r.liq<0))return null;
+  const buy=p.homePurchaseYear;
+  const housing=p.housingMode!=='rent'&&buy>=year&&buy<=year+5&&buy<end&&rows.some(r=>r.yr===buy&&r.dpOut>0);
+  const until=housing?Math.min(end,buy+2):year+1;
+  const freeze=Object.fromEntries(Array.from({length:until-year+1},(_,i)=>[year+i,{stripeSalesBlocked:true}]));
+  const sales=rs=>rs.filter(r=>r.yr>=year&&r.yr<=until).reduce((n,r)=>n+office.sales(r),0);
+  const floor=r=>p.fiConfig?.enabled&&r.yr>=p.fiConfig.transitionYear?
+    (p.fiConfig.reserve??p.liquidReserveFloor??500000)*(1+(p.expenseInflation??0))**(r.yr-rows[0].yr):p.liquidReserveFloor??p.stripeLiquidFloor??500000;
+  const score=rs=>{
+   if(rs.length!==rows.length||rs.some((r,i)=>r.yr!==rows[i].yr||!Number.isFinite(r.liq+r.netWorth+r.liquidAssets)))throw Error('Incomplete alternative');
+   const future=rs.filter(r=>r.yr>=year);
+   const low=future.reduce((a,b)=>a.liq<=b.liq?a:b);
+   return {gap:rs.find(r=>r.liq<0)?.yr||null,low:low.liq,lowYear:low.yr,sales:sales(rs),
+    free:Math.min(...future.map(r=>r.liq-floor(r))),worth:future.find(r=>r.yr===until).netWorth};
+  };
+  const blocked=q=>score(run({...q,_annualStress:freeze}).R);
+  const normal=score(rows),pause=blocked(p);
+  if(pause.sales!==0)return null;
+  const options=[];
+  function test(label,changes,cost){
+   const q={...p,...changes};
+   const a=score(run(q).R),b=blocked(q);
+   const pass=!a.gap&&!b.gap&&b.sales===0;
+   options.push({label,cost,normal:a,pause:b,pass});
+  }
+  const through=year+'–'+until;
+  const facts=[['Stripe sales in plan · '+through,usd(normal.sales)],['Without sales',pause.gap?'Gap in '+pause.gap:'Funded to '+end]];
+  let title,story,action,best;
+  const reserveTest=!pause.gap&&pause.free<0&&normal.free>=0;
+  if(pause.gap||reserveTest){
+   if(housing)for(const wait of [1,2]){
+    if(buy+wait<=until)test('Buy in '+(buy+wait),{homePurchaseYear:buy+wait});
+   }
+   // Only reduce spending before the cash call. Do not implicitly assume
+   // permanently lower lifestyle costs or a raise to close a one-time gap.
+   const to=Math.min((housing?buy:pause.gap||pause.lowYear)-1,year+2);
+   if(to>=year)for(const cut of [250,500,1000]){
+    if(rows.some(r=>r.yr>=year&&r.yr<=to&&r.livFull<cut*12*(1+(p.expenseInflation||0))**(r.yr-year)))continue;
+    test(usd(cut)+'/mo less in '+(year===to?year:year+'–'+to),{headroomFrom:year,headroomTo:to,headroomShift:-cut*12},cut);
+   }
+   if(!options.length)return null;
+   if(reserveTest)for(const x of options)x.pass=x.pass&&x.pause.free>=0&&x.normal.free>=0;
+   best=options.find(x=>x.pass&&x.cost)||options.find(x=>x.pass);
+   title=best?best.cost?'A temporary cut could protect your plans':'A later closing could reduce reliance on Stripe':'Where the plan needs a tender';
+   story=`Your plan covers spending. If Stripe sales stop for ${through}, the first gap appears in ${pause.gap}.`;
+   if(reserveTest){
+    title='How much of your reserve would you use?';
+    story=`If Stripe sales pause for ${through}, spending stays funded through ${end}. At its lowest, the balance outside Stripe falls ${usd(-pause.free)} below your planned reserve.`;
+    action=best?`${best.label}. That keeps the reserve intact in both tests. Compare that trade-off with using some of the reserve.`:'Every alternative tested uses some of the reserve. Decide how much of that buffer you want to protect before changing the plan.';
+   }else if(best){
+    story+=` With one change, spending stays funded through ${end} even during that pause.`;
+    action=`${best.label}. ${best.cost?'That’s the smallest temporary cut tested that works.':'That’s the earliest later date tested that works.'} ${best.pause.free<0||best.normal.free<0?'At least one test still uses part of your reserve.':'The modeled reserve holds.'}`;
+   }else action='None of the changes tested covers every year without those sales. Confirm the sale dates before committing to a large payment.';
+  }else{
+   const margin=start.incFull-start.totEFull-(start.dpOut||0);
+   const choices=[1000,2500,5000,10000,15000,25000].filter(x=>x<=margin);
+   if(!choices.length||normal.free<0||pause.free<0)return null;
+   for(const amount of choices){
+    test(usd(amount)+' once',{headroomFrom:year,headroomTo:year,headroomShift:amount},amount);
+    const last=options.at(-1);
+    last.pass=last.pass&&last.normal.free>=0&&last.pause.free>=0&&last.normal.sales<=normal.sales;
+   }
+   best=options.filter(x=>x.pass).at(-1);
+   if(!best)return null;
+   title=`Room for a one-time ${usd(best.cost)} expense`;
+   story=`Your ${year} paychecks could cover that extra cost, leaving ${usd(margin-best.cost)} before stock. Even if Stripe sales pause for ${through}, the model covers every year through ${end} and keeps your reserve intact.`;
+   action=`Treat this as flexibility for a one-off need. A recurring commitment would need its own test. Check when the cash arrives before paying a deposit.`;
+   facts.push(['Cash margin before extra cost',usd(margin)]);
+  }
+  if(best){
+   facts.push(['Lowest balance outside Stripe during or after pause',usd(best.pause.low)+' in '+best.pause.lowYear],
+    ['Net worth change in '+until+' with usual sales',difference(best.normal.worth-normal.worth)]);
+  }
+  return {id:'opportunity',label:'Opportunities',title,story,action,facts,year,end,until,normal,pause,options,best:best?.label||null,
+   method:`Illustration in nominal dollars. The same ${through} sales pause applies to every alternative. All years through ${end} must be funded. ${pause.gap||reserveTest?'Temporary spending changes grow with inflation until the end of the period shown. Purchase price and down payment percentage stay fixed.':'One-time amounts are capped at the year’s cash margin and $25,000. The reserve must hold with and without the pause. The largest passing amount tested is shown.'} Timing within a year can still matter.`,
+   prompt:`Explain the opportunity shown for ${year}. Compare the alternatives in family_review with and without the ${through} Stripe sales pause. What would change your recommendation?`};
+ }
+
  function review(p,R,year,run){
   const row=R.find(x=>x.yr===year);
   if(!row||![row.totEFull,row.incFull,row.liq].every(Number.isFinite))throw Error('No complete plan for that year');
@@ -35,7 +119,7 @@
    const short=usd(-gap.liq);
    add('gap','Shortfall',`${gap.yr} is the first year the plan can’t fund`,
     `After modeled sales and withdrawals, ${short} is still missing.${gap.dpOut?' The home purchase needs '+usd(gap.dpOut)+' at closing that year.':''}`,
-    'Start with this year. A positive balance later in life cannot pay this bill on time.',
+    'Start with the first uncovered year. Check which payments fall due before funds arrive.',
     [['First shortfall',short],['Planned spending',usd(gap.totEFull)],['Closing',usd(gap.dpOut||0)]],
     `What is driving the ${gap.yr} shortfall? Compare two feasible ways to close it and show which still protects later years.`);
   }
@@ -101,8 +185,12 @@
     [['Vested Stripe',usd(row.sEnd)],['Liquid assets',usd(row.liquidAssets)],['Illustrative loss',loss]],
     `Which upcoming payments depend on Stripe in ${year}? Show the effect of a 30% lower year-end position separately from changes to new grants.`);
   }
+  if(!gap&&typeof run==='function'){
+   const extra=scan(p,R,year,run);
+   if(extra)notes.splice(extra.pause.gap?0:1,0,extra);
+  }
   return {year,notes};
  }
- const api={cash,review};
+ const api={cash,review,scan};
  if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.FamilyAdvice=api;
 })(typeof window!=='undefined'?window:this);

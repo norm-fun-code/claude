@@ -1067,7 +1067,7 @@ function deflK(v,yr){return Math.round(deflate(v,yr)/1000)}
 // A whole projection row in today's purchasing power: every dollar figure scaled by the same factor,
 // rates and counts left alone. The table and its expense breakdown read this when Real $ is on, so the
 // parts still add to the total — they were all scaled by one factor and rounded the same way.
-const _REAL_KEYS=['preTax','bizOverhead','otherInc','normCash','normStock','normG','nancyG','gross','tax','taxInvestment','taxRetirement','taxTotal','netTC','inc','incFull','totE','totEFull','h','hFull','upkeep','upkeepFull','liv','cc','ccFull','tu','tuFull','eAdj','ptax','flow','flowFull','surp','gap','gapFull','incGap','need','sNew','sSold','sRet','sHold','sGainTax','sAppr','sEnd','sold','txS','liq','eq','nw','netWorth','k401'];
+const _REAL_KEYS=['preTax','bizOverhead','otherInc','normCash','normStock','normG','nancyG','gross','tax','taxInvestment','taxRetirement','taxTotal','netTC','inc','incFull','totE','totEFull','h','hFull','upkeep','upkeepFull','liv','cc','ccFull','tu','tuFull','eAdj','ptax','flow','flowFull','surp','gap','gapFull','incGap','need','sNew','sSold','sRet','sHold','sGainTax','sAppr','sEnd','liquidAssets','sold','txS','liq','eq','nw','netWorth','k401'];
 function deflateRow(r){
   if(!inflationView)return r;
   const o={...r},f=1/Math.pow(1+(P.expenseInflation??.03),r.yr-(P.planStartYear||2026));
@@ -1568,8 +1568,16 @@ function buildControls(){
   bodies.upkeep=s('Home upkeep','maintBase',0,Math.max(80000,P.maintBase),1000,v=>fmtF(v)+'/yr')
     +'<p class="spend-caption">Annual reserve starting in the purchase year. The model increases it by 2% each year.</p>';
 
-  // Returns (cap gains hardcoded for NYC)
-  const retBody=s('Portfolio return','investReturn',.03,.10,.005,v=>(v*100).toFixed(1)+'%')+s('Home appreciation','homeAppreciation',.01,.05,.005,v=>(v*100).toFixed(1)+'%')+sLinked('startingLiquid')+sLinked('k401Start')+sLinked('otherDebt')+s('Expense inflation','expenseInflation',.02,.05,.005,v=>(v*100).toFixed(1)+'%')+`<div style="font-size:7.5px;color:var(--t3);margin-top:4px">Cap gains: 34.5% · cost basis: 55% (NYC, hardcoded)</div>`;
+  // The blended basis used for taxable withdrawals is independent of Stripe lots.
+  const retBody=s('Portfolio return','investReturn',.03,.10,.005,v=>(v*100).toFixed(1)+'%')+s('Home appreciation','homeAppreciation',.01,.05,.005,v=>(v*100).toFixed(1)+'%')+sLinked('startingLiquid')+sLinked('k401Start')+sLinked('otherDebt')+s('Expense inflation','expenseInflation',.02,.05,.005,v=>(v*100).toFixed(1)+'%')+`
+    <div class="basis-setting">
+      <label>Taxable portfolio cost basis
+        <span><input type="number" aria-label="Taxable portfolio cost basis percent" min="0" max="100" step="0.01" inputmode="decimal" required
+          value="${((P.costBasisPct??.55)*100).toFixed(2)}" onchange="setPortfolioBasis(this)" onkeydown="if(event.key==='Enter')this.blur()"> %</span>
+      </label>
+      <p data-basis-example>${basisExample(P.costBasisPct??.55)}</p>
+      <small>Use total basis divided by the value of the same taxable investments. This estimate applies to modeled sales across the portfolio. Stripe and retirement accounts are separate.</small>
+    </div>`;
   bodies.returns=retBody;
 
   h+=ST('👶 Kids','kids',bodies.kids)+ST('📅 Plan Start Year','plan-start',planBody)+`<section id="normCompensationSection" class="ex-compensation-section">${ST('Norm — Compensation','norm',normCompensationHtml()+bodies.norm)}</section>`+ST('👩‍⚕️ Nancy — Gross Income','nancy-income',nancyBody)+ST('📈 Returns & inflation','returns',bodies.returns);
@@ -1655,6 +1663,20 @@ function sliderLabel(key){
 }
 // While a slider is being dragged only its label moves. The screen it sits on is redrawn when it
 // is let go (onchange → U), because redrawing mid-drag replaces the very control being dragged.
+function basisExample(basis){
+  return `For each $10,000 sold, the model treats ${fmtF(Math.round(10000*(1-basis)))} as a gain before tax.`;
+}
+function setPortfolioBasis(input){
+  if(!input.checkValidity()){
+    input.value=((P.costBasisPct??.55)*100).toFixed(2);
+    showToast('Enter a percentage from 0 to 100 with up to two decimal places.','amber');
+    return;
+  }
+  const basis=input.valueAsNumber/100;
+  input.value=(basis*100).toFixed(2);
+  input.closest('.basis-setting').querySelector('[data-basis-example]').textContent=basisExample(basis);
+  if(Math.abs(basis-P.costBasisPct)>1e-10||P.costBasisPct==null)U('costBasisPct',basis);
+}
 function Upeek(key,val){P[key]=parseFloat(val);sliderLabel(key)}
 // The same control definitions Inputs uses, shown on the screen that owns them. Built fresh from
 // the plan each time, with ids made unique and the drag-safe handlers swapped in.
@@ -2264,7 +2286,7 @@ function renderPlanView({R,tT,tC,tTx,tS,dp,mm}){
     const hasOther=R.some(r=>(r.otherInc||0)>0);
     const cols=['Year','Norm cash','Norm stock','Norm total','Nancy','Gross',...(hasOther?['Retirement & SS']:[]),'Income & payroll tax','Investment sales tax',...(hasOther?['Retirement draw tax']:[]),'Total projected tax','Eff%',
       'Take-home','Expenses','Net income flow','Cash take-home','Net cash flow',
-      'Stripe sold','Stripe kept','Liquid assets','Of which Stripe','Home eq',cockpitExRet?'NW ex-retirement':'Total net worth'];
+      'Stripe sold','New Stripe kept','Liquid assets','Of which Stripe','Home eq',cockpitExRet?'NW ex-retirement':'Total net worth'];
     const FLOW_START=new Set(['Take-home','Cash take-home','Stripe sold']);
     // Every row is a WHOLE calendar year, the first one included. The engine still opens
     // partway through it — the months before the observation date are already in the opening
@@ -2303,8 +2325,8 @@ function renderPlanView({R,tT,tC,tTx,tS,dp,mm}){
           `<span>${fmt(r.totEFull)}</span><span class="exp-caret">${open?'▾':'▸'}</span></button></td>`+
         `<td style="color:${r.flowFull>=0?'var(--g)':'var(--r)'};font-weight:600" title="Take-home minus expenses, for the whole calendar year. Includes vested stock, so it is wealth added, not cash in the bank. Negative means the year draws on savings or held Stripe.">${(r.flowFull>=0?'+':'−')+fmt(Math.abs(r.flowFull))}</td>`+
         `<td class="flow-start" style="color:var(--g)" title="Take-home less the vested stock that lands as shares (${fmt(Math.max(0,r.netTC-r.incFull))} after withholding): the cash that reaches your accounts">${fmt(r.incFull)}</td>`+
-        `<td style="color:${r.incFull-r.totEFull>=0?'var(--g)':'var(--a)'};font-weight:600" title="Cash take-home minus expenses. Negative is the shortfall the plan covers by selling vested Stripe.">${(r.incFull-r.totEFull>=0?'+':'−')+fmt(Math.abs(r.incFull-r.totEFull))}</td>`+
-        `<td class="flow-start" style="color:var(--link)">${dash(r.sSold)}</td>`+
+        `<td style="color:${r.incFull-r.totEFull>=0?'var(--g)':'var(--a)'};font-weight:600" title="Cash take-home less spending. A gap may be covered with equity or savings.">${(r.incFull-r.totEFull>=0?'+':'−')+fmt(Math.abs(r.incFull-r.totEFull))}</td>`+
+        `<td class="flow-start" style="color:var(--link)" title="${fmt(r.sSold)} from new vests and ${fmt(r.sHold||0)} from prior holdings">${dash(r.sSold+(r.sHold||0))}</td>`+
         `<td style="color:var(--link);font-weight:600">${dash(r.sRet)}</td>`+
         `<td style="color:var(--b)">${fmt(r.liquidAssets)}</td>`+
         `<td style="color:var(--link);font-weight:600">${dash(r.sEnd)}</td>`+
@@ -2756,7 +2778,9 @@ function syncOpeningFromAccounts(){
   const d=_ovw,sm=d&&d.summary;
   const available=!!sm&&!d.error&&d.capabilities?.balances?.available===true;
   const out=PlannerOpening.syncOpening(P,sm,available);
-  if(!out.dirty)return;
+  const asOf=d?.asOf&&out.rows.some(r=>r.following)?PlannerTime.day(d.asOf):'';
+  const refreshDate=!!asOf&&PlannerTime.year(asOf)===(P.planStartYear||2026)&&asOf!==P.observedOn;
+  if(!out.dirty&&!refreshDate)return;
   // Writing into P rather than overlaying at render time, so every screen, scenario and
   // saved snapshot reads one number. It is not silent: each field says where it came from
   // and when, and any of them can be taken back by hand.
@@ -2764,10 +2788,7 @@ function syncOpeningFromAccounts(){
   // The balances were true on the date the accounts were READ, which is not necessarily
   // today — a week-old snapshot stamped with today would claim currency it does not have,
   // and would shorten the stub year by the days in between.
-  if(d&&d.asOf){
-    const iso=String(d.asOf).slice(0,10);
-    if(/^\d{4}-\d{2}-\d{2}$/.test(iso)&&Number(iso.slice(0,4))===(P.planStartYear||2026))P.observedOn=iso;
-  }
+  if(refreshDate)P.observedOn=asOf;
   // Deliberately NOT markDirty(). This is an observation refreshing itself, not an edit to
   // the case's assumptions — and since the opening figures now re-read on every load,
   // marking dirty here would leave "unsaved edits" showing permanently, for a change the
@@ -2775,7 +2796,7 @@ function syncOpeningFromAccounts(){
   rebuildScenarioResults();
   buildControls();savePlannerState();
   const names=out.changed.map(c=>c.label).join(', ');
-  showToast(`Opening balances updated from your accounts: ${names}`,'green');
+  if(names)showToast(`Opening balances updated from your accounts: ${names}`,'green');
 }
 async function takeWealthSnapshot(){
   // Pressing this while presenting used to post a real snapshot of the real balances.
@@ -2868,7 +2889,7 @@ let _inbox=null,_inboxLoading=false,_inboxError=null,_briefing=null;
 async function loadInbox(force){
   if(_demoMode)return;
   if(_inboxLoading)return;
-  if(_inbox&&!force)return;
+  if(_inbox&&!force&&PlannerTime.day(_inbox.generatedAt)===PlannerTime.day())return;
   _inboxLoading=true;_inboxError=null;
   try{
     const [i,b]=await Promise.all([
@@ -2976,7 +2997,6 @@ function renderWatchTab(R,P){
 
   // Every screen opens the same way: eyebrow, headline, actions.
   h+=`<header class="ui-head ui-rise"><div>
-      <span class="ui-eyebrow">SIGNALS / REVIEW</span>
       <h2>${_inboxError?'The checks could not run.':(_inbox.counts.open?'Watchlist':'No open alerts')}</h2>
     </div><div class="ui-head-actions">
       <button class="ui-btn" onclick="loadInbox(true)">${UI.icon('clock')}Re-check</button>
@@ -2996,11 +3016,12 @@ function renderWatchTab(R,P){
 
   // Coverage first, before any finding — what ran, when, and how completely.
   h+=`<div class="wl-coverage ui-rise ui-rise-2">
+    <span>Through December ${PlannerTime.year(d.generatedAt)}</span>
     <span>${d.checksRun} of ${d.checksTotal} checks ran${missing?' · data gaps':''}</span>
     <span>${d.counts.open} open${d.counts.suppressed?` · ${d.counts.suppressed} silenced`:''}</span>
-    <span title="${advEscape(PlannerTime.formatTime(d.generatedAt))}">${Number.isFinite(Date.parse(d.generatedAt))?PlannerTime.formatTime(d.generatedAt,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'Update time unavailable'}</span>
+    <span title="${advEscape(PlannerTime.formatDate(d.generatedAt))}">Checked ${Number.isFinite(Date.parse(d.generatedAt))?PlannerTime.formatDate(d.generatedAt,{month:'short',day:'numeric'}):'Update time unavailable'}</span>
   </div>`;
-  if(!complete)h+=`<div class="wl-banner" data-tone="warning">
+  if(failed||d.checksRun<d.checksTotal)h+=`<div class="wl-banner" data-tone="warning">
       <p><strong>This is a partial picture.</strong> ${missing?'Missing inputs limited coverage. Review the data gaps below.':''} ${failed||d.checksRun<d.checksTotal?'Some checks could not run.':''}</p></div>`;
 
   // Priorities — at most three, by construction.
@@ -3008,7 +3029,7 @@ function renderWatchTab(R,P){
     h+=`<section class="ui-rise ui-rise-3">
       ${d.priorities.map(alertCard).join('')}</section>`;
   } else {
-    h+=`<div class="wl-banner ui-rise ui-rise-3" data-tone="${complete?'clear':'warning'}">
+    h+=`<div class="wl-banner ui-rise ui-rise-3" data-tone="${complete?'clear':failed?'warning':'neutral'}">
       <p><strong>${complete?'Nothing needs attention.':'Nothing found in the checks that ran.'}</strong> ${complete
         ?`All ${d.checksTotal} checks ran and none found a condition worth raising.`
         :`${d.checksRun} of ${d.checksTotal} checks ran and found nothing. See the coverage details below.`}</p></div>`;
@@ -3019,11 +3040,11 @@ function renderWatchTab(R,P){
       <div>${d.more.map(alertCard).join('')}</div></details>`;
   }
 
-  // What was NOT checked, given the same weight as what was.
+  const checkNames={reserveFloor:'Cash reserve',homeFunding:'Closing funds',concentration:'Stripe exposure',divergence:'Actuals vs. plan',spendingPace:'Monthly spending',deadline:'Deadlines',decisionReview:'Decision review'};
   if((d.notChecked||[]).length){
     h+=`<details class="wl-gaps refine-fold"><summary>${d.notChecked.length} thing${d.notChecked.length===1?'':'s'} could not be checked</summary>
       ${d.notChecked.map(s=>`<div class="wl-gap">
-        <strong>${advEscape(s.kind)}</strong><em>needs ${advEscape(String(s.missing))}</em>
+        <strong>${advEscape(checkNames[s.kind]||s.kind)}</strong><em>needs ${advEscape(String(s.missing))}</em>
         ${s.note?`<p>${advEscape(s.note)}</p>`:''}</div>`).join('')}
     </details>`;
   }
@@ -6656,11 +6677,21 @@ function advDraft(text){
  el.focus({preventScroll:true});
  el.scrollIntoView({block:'nearest',behavior:'instant'});
 }
-function advPaintNotes(R){
+function advTests(entry){
+ if(!entry.options)return '';
+ const tested=entry.options;
+ const value=x=>x.pause.gap?'Gap in '+x.pause.gap:x.normal.gap?'Gap in normal plan':x.pause.free<0||x.normal.free<0?'Uses reserve':!x.pass?'More sales':'Funded';
+ const row=x=>`<tr class="${x.label===entry.best?'memo-chosen':''}"><th scope="row">${advEscape(x.label)}${x.label===entry.best?' <small>Highlighted</small>':''}</th><td>${advEscape(value(x))}</td><td>${UI.money(x.pause.low,{exact:true})} · ${x.pause.lowYear}</td></tr>`;
+ const initial={label:'Unchanged',pause:entry.pause,normal:entry.normal,pass:true};
+ return `<div class="memo-tested"><table><caption>Without Stripe sales in ${entry.year}–${entry.until}</caption>
+  <thead><tr><th>Plan</th><th>Result</th><th>Year-end low outside Stripe</th></tr></thead>
+  <tbody>${[initial,...tested].map(row).join('')}</tbody></table></div>`;
+}
+function advPaintNotes(R,prior){
  const root=document.getElementById('advNotes');
  const year=advYear(R);
  let result;
- try{result=FamilyAdvice.review(P,R,year,run)}
+ try{result=prior||FamilyAdvice.review(P,R,year,run)}
  catch{root.innerHTML='<p>There’s no complete projection for this year. Check the plan assumptions or select another year.</p>';return}
  const current=result.notes.find(n=>n.id===advTopic)||result.notes[0];
  advTopic=current.id;
@@ -6671,21 +6702,25 @@ function advPaintNotes(R){
  <div><div class="memo-date">${year} &nbsp; / &nbsp; ${note(scenarios[activeScenarioIdx]?.name||'Live plan')}</div>
  <h3>${note(current.title)}</h3><p>${note(current.story)}</p></div>
  <aside><b>What I’d do</b><p>${note(current.action)}</p>
- <button data-memo-open>${({gap:'Inspect the shortfall',cash:'Open budget',home:'Explore housing',stripe:'Explore Stripe'})[current.id]} ↗</button></aside>
+ <button data-memo-open>${({opportunity:'Review the tests',gap:'Inspect the shortfall',cash:'Open budget',home:'Explore housing',stripe:'Explore Stripe'})[current.id]} ↗</button></aside>
  </article>
  <details class="memo-proof"><summary>See the calculation</summary><dl>${current.facts.map(([k,v])=>`<div><dt>${note(k)}</dt><dd>${note(v)}</dd></div>`).join('')}</dl>
- <p>${note(({cash:'Full calendar year in nominal dollars. Cash pay is after tax and excludes stock. The extra month, if shown, uses the average planned cost per paid month.',home:'Both projections use the same purchase price and financing assumptions. Purchase-linked costs move with the date. Liquid assets include vested Stripe.',stripe:'The sales test keeps all income and spending assumptions fixed. The model checks available funding each year. It cannot guarantee cash on a specific day.',gap:'First projected year with spending left uncovered after available sales and withdrawals, beginning with the selected year.'})[current.id])}</p></details>
+ ${advTests(current)}<p>${note(current.method||({cash:'Full calendar year in nominal dollars. Cash pay is after tax and excludes stock. The extra month, if shown, uses the average planned cost per paid month.',home:'Both projections use the same purchase price and financing assumptions. Purchase-linked costs move with the date. Liquid assets include vested Stripe.',stripe:'The sales test keeps all income and spending assumptions fixed. The model checks available funding each year. It cannot guarantee cash on a specific day.',gap:'First projected year with spending left uncovered after available sales and withdrawals, beginning with the selected year.'})[current.id])}</p></details>
  ${_demoMode?'':`<button class="memo-ask" data-discuss>Ask about this decision ${UI.icon('arrow')}</button>`}`;
  for(const b of root.querySelectorAll('[data-memo]'))b.onclick=()=>{
-   advTopic=b.dataset.memo;advPaintNotes(R);
+   advTopic=b.dataset.memo;advPaintNotes(R,result);
    root.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
  };
  root.querySelector('[data-discuss]')?.addEventListener('click',()=>advDraft(current.prompt));
  root.querySelector('[data-memo-open]').onclick=()=>{
+  if(current.id==='opportunity'){
+   const proof=root.querySelector('.memo-proof');
+   proof.open=true;proof.scrollIntoView({block:'nearest',behavior:'instant'});
+  }
   if(current.id==='cash'){_budgetYear=year;experienceUtility('today','budget')}
   if(current.id==='gap')lifeOpenYear(R.find(r=>r.yr>=year&&r.liq<0).yr);
   if(current.id==='home'){_homeView='housing';experienceUtility('home')}
-  if(current.id==='stripe')experienceUtility('stripe');
+  if(current.id==='stripe'){stripeTenderYear=year;experienceUtility('stripe')}
  };
 }
 

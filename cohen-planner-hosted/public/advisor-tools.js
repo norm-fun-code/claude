@@ -209,7 +209,7 @@
         netFlow:r.flow,cashGap:r.gap,incomeGap:r.incGap,
         balances:{liquidIncludingStripe:r.liquidAssets,liquidExStripe:r.liq,stripeEquity:r.sEnd,homeEquity:r.eq,
           retirement:r.k401,netWorth:r.netWorth,netWorthExRetirement:r.nw},
-        stripe:{soldForCash:r.sSold,priorSharesSold:r.sHold,retained:r.sRet,shareOfNetWorth:r.sPct},
+        stripe:{soldForCash:r.sSold+(r.sHold||0),newVestsSold:r.sSold,priorSharesSold:r.sHold,retained:r.sRet,shareOfNetWorth:r.sPct},
       })),
       notes:{
         expenses:'housing + homeUpkeep + living + childcare + tuition + oneOffAdjustment = total, exactly, and livingBreakdown sums to living the same way. Housing is rent, or mortgage + property tax + insurance once the home is bought. Home upkeep covers maintenance and repairs. Living is opened out in livingBreakdown — groceries, dining, shopping, clothing, vacations, auto, insurance, misc, entertainment, charity, medical, transit and utilities — each already including that year\'s share for every child.',
@@ -387,7 +387,7 @@
 
   // ── The schemas the model sees ──────────────────────────────────────────
   const TOOLS=[
-    {name:'family_review',description:'Read the household decision notes and evidence for a year, including an extra month of childcare when relevant, shifting the purchase by two years, and suspending Stripe sales. These are illustrations, never edits.',
+    {name:'family_review',description:'Read the household decision notes and evidence for a year, including an extra month of childcare when relevant, shifting the purchase by two years, and testing temporary savings or one-time costs with and without a pause in Stripe sales. These are illustrations, never edits.',
       input_schema:{type:'object',properties:{year:{type:'integer'}},required:[]}},
     {
       name:'compute',
@@ -446,7 +446,7 @@
     },
     {
       name:'get_alerts',
-      description:'Return the current monitoring result: the detected conditions with their evidence, the checks that could NOT run and why, and any that failed. Call this before saying anything about whether the plan is on track. You may explain what it found; you must NOT report a condition it did not detect, and when it reports a check was skipped you must say that rather than implying the area is clear.',
+      description:'Return Watchlist results for the current New York calendar year only, including detected conditions with their evidence, the checks that could NOT run and why, and any that failed. Call this before saying anything about whether the plan is on track. You may explain what it found; you must NOT report a condition it did not detect, and when it reports a check was skipped you must say that rather than implying the area is clear.',
       input_schema:{type:'object',properties:{},required:[]},
     },
     {

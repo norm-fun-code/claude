@@ -23,11 +23,16 @@ async function baseline(db,state){
 
 // Store the full review behind the same login as Watchlist. The external
 // notification signal contains no amounts, account IDs or free-form text.
+const scope='calendar-v1';
+function isCurrent(signal,at,now=Date.now()){
+ const age=now-new Date(at).getTime();
+ return signal?.scope===scope&&age>=0&&age<=36*3600000&&signal.year===Time.year(new Date(now));
+}
 function review(ctx,states,previous){
  const today=ctx.today;
  if(!ctx.P||!ctx.R?.length||ctx.sources.plan!=='ok')throw Error('No live projection');
- const fundingOnly=ctx.P.liquidReserveFloor==null&&ctx.P.stripeLiquidFloor==null&&ctx.R.some(r=>r.liq<0);
- const raw=Monitors.detect(fundingOnly?{...ctx,P:{...ctx.P,liquidReserveFloor:0}}:ctx);
+ const year=Time.year(today);
+ const raw=Monitors.current(ctx);
  const ranked=Monitors.prioritize(raw.alerts,states,{today,limit:3});
  const detection=Monitors.briefingInput(raw,ranked);
  const previousFlags=new Set(previous?.openKeys||[]);
@@ -37,14 +42,14 @@ function review(ctx,states,previous){
  const key=a=>a.key+'|'+a.severity;
  const fresh=flags.filter(a=>!previousFlags.has(key(a))&&!(a.severity==='warning'&&previousFlags.has(a.key+'|critical')));
  const topics=[...new Set(fresh.map(a=>a.kind))];
- const issue=raw.failed.length||ctx.sources.accounts!=='ok'||ctx.sources.spending!=='ok'||ctx.P.planStartYear<Time.year(today);
+ const issue=raw.failed.length||ctx.sources.accounts!=='ok'||ctx.sources.spending!=='ok'||ctx.P.planStartYear<year||!ctx.R.some(r=>r.yr===year)||ctx.sources.decisions?.startsWith('unavailable');
  const status=fresh.some(a=>a.severity==='critical')?'urgent':fresh.length?'review':issue?'incomplete':'quiet';
  const headline=flags.length?flags.slice(0,3).map(a=>a.title).join('\n'):'No open warnings from the checks that ran.';
  const complete=detection.complete&&!issue;
  const narrative=(ctx.baseline==='base'?'Base case':'Live plan')+' · '+today+'\n'+headline+(issue?'\nCoverage is incomplete. Review data sources before relying on these checks.':'');
  const openKeys=flags.map(key).sort();
  const fingerprint=crypto.createHash('sha256').update(JSON.stringify(openKeys)).digest('hex').slice(0,14);
- return {detection:{...detection,complete,openKeys,signal:{status,fingerprint,topics,coverageIssue:!!issue,baseline:ctx.baseline||'live'}},narrative,complete};
+ return {detection:{...detection,complete,openKeys,signal:{scope,year,status,fingerprint,topics,coverageIssue:!!issue,baseline:ctx.baseline||'live'}},narrative,complete};
 }
 function createReview({db,context,jobs,clock=Date.now,notify=console.log}){
  let busy=false,finished='',lastTry=0,reported='',timer;
@@ -71,7 +76,7 @@ function createReview({db,context,jobs,clock=Date.now,notify=console.log}){
     return;
    }
    lastTry=stamp;
-   const id='daily_'+today;
+   const id='daily_'+today+'_'+scope;
    stage='history';
    const prior=await db.query("SELECT id,detection FROM briefings WHERE id LIKE 'daily_%' AND status='ready' ORDER BY generated_at DESC LIMIT 1");
    const previous=prior.rows[0];
@@ -104,8 +109,8 @@ function createReview({db,context,jobs,clock=Date.now,notify=console.log}){
 async function latest(db){
  const {rows}=await db.query("SELECT completed_at,detection->'signal' AS signal FROM briefings WHERE id LIKE 'daily_%' AND status='ready' ORDER BY generated_at DESC LIMIT 1");
  const row=rows[0],s=row?.signal;
- if(!s||!row.completed_at||!['quiet','review','urgent','incomplete'].includes(s.status))return {status:'unavailable'};
+ if(!isCurrent(s,row?.completed_at)||!['quiet','review','urgent','incomplete'].includes(s.status))return {status:'unavailable'};
  return {checkedAt:row.completed_at.toISOString(),status:s.status,coverageIssue:!!s.coverageIssue,baseline:s.baseline==='base'?'base':'live',
   topics:(s.topics||[]).filter(k=>Object.values(Monitors.KIND).includes(k))};
 }
-module.exports={createReview,review,latest,baseline};
+module.exports={createReview,review,latest,baseline,isCurrent};

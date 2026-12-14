@@ -81,14 +81,14 @@ const server=http.createServer(async(req,res)=>{
       // Same detection the server runs, over the offline plan. No accounts, no ledger and no
       // tax facts, so several monitors report themselves as unchecked — which is exactly the
       // state this preview is most useful for exercising.
-      const today=url.searchParams.get('today')||new Date().toISOString().slice(0,10);
+      const today=url.searchParams.get('today')||require('../public/planner-time').day();
       const R=Model.run(state.P).R;
       const ctx={P:state.P,R,liquidity:Liquidity,taxRules:TaxRules,today,
         marginalRate:R[0]&&R[0].sVestRate,
         sources:{plan:'ok',accounts:'unavailable: offline preview',
           spending:'unavailable: offline preview',taxFacts:'missing withheldToDate',
           decisions:'ok'}};
-      const detection=Monitors.detect(ctx);
+      const detection=Monitors.current(ctx);
       const prioritized=Monitors.prioritize(detection.alerts,alertStates,{today,limit:3});
       const opportunities=TaxPlan.screenOpportunities({P:state.P,R,marginalRate:ctx.marginalRate});
       const needs=opportunities.flatMap(o=>o.needs||[]);

@@ -83,7 +83,8 @@
       keyOf(KIND.RESERVE_FLOOR,insolvent?'negative':'below',subject.yr),
       insolvent
         ?`Cash and taxable investments go negative in ${subject.yr}`
-        :`Reserve floor is breached in ${breaches.length} year${breaches.length===1?'':'s'}, worst in ${worst.yr}`,
+        :ctx.watchYear?`Year-end cash and taxable investments are ${usd(floor-worst.liq)} below your reserve`:
+          `Reserve floor is breached in ${breaches.length} year${breaches.length===1?'':'s'}, worst in ${worst.yr}`,
       [ev('Reserve floor',usd(floor),'plan setting liquidReserveFloor'),
        ev(`Cash + taxable, ${subject.yr}`,usd(subject.liq),'projection'),
        ev('Shortfall against the floor',usd(floor-subject.liq),'computed'),
@@ -93,8 +94,8 @@
         ?`The plan runs out of sellable assets. Every funding source — the portfolio, this year's vest and previously held Stripe — is exhausted, and ${usd(-subject.liq)} of spending has nothing behind it.`
         :`The floor exists so a bad year does not force a sale at a bad price. Spending into it removes that protection for ${breaches.length} year${breaches.length===1?'':'s'}.`,
       insolvent
-        ?`Something has to give before ${subject.yr}: less spending, a smaller or later home, or more income. Model each in the What-If Lab and compare.`
-        :`Either accept a lower floor deliberately, or find ${usd(floor-worst.liq)} between now and ${worst.yr}.`,
+        ?`Check the remaining bills and available funds for ${subject.yr}. Test changes to spending or income in Decisions.`
+        :`Review the remaining payments for ${worst.yr}. Decide whether to use ${usd(floor-worst.liq)} of the reserve or adjust spending.`,
       {year:subject.yr}));
     return{alerts,skipped};
   }
@@ -118,18 +119,23 @@
     const row=R.find(r=>r.yr===buyYear);
     const prev=R.find(r=>r.yr===buyYear-1);
     const quarter=liquidity.purchaseQuarter(P);
+    if(ctx.watchYear&&quarter<=Math.floor(PlannerTime.month(ctx.today)/3))return{alerts,skipped};
     const need=num(row.dpOut)||0;
     if(need<=0)return{alerts,skipped};
 
     // Cash on hand that is NOT Stripe: the portfolio, down to its floor.
     const floor=num(P.liquidReserveFloor??P.stripeLiquidFloor)??0;
     const pool=prev?num(prev.liq):num(P.startingLiquid);
-    const otherCash=Math.max(0,(pool||0)-floor);
+    const rate=num(row.capGainsRate)??num(P.capGainsTaxRate)??0;
+    const otherCash=Math.max(0,(pool||0)-floor)*(1-rate*(1-(num(P.costBasisPct)??1)));
     const held=prev?num(prev.sEnd):num(P.startingStripeEquity)||0;
     const vestPerQuarter=(num(row.sNew)||0)/4;
 
-    const check=liquidity.fundingCheck({year:buyYear,quarter,need,heldValue:held*((P.stripeGrants?.enabled||P.stripeSimplified)?1+(row.sMarked||0):1),
-      vestPerQuarter,vestByQuarter:row.sVestByQuarter,otherCash},P);
+    // The portfolio basis should never change the gain on a Stripe sale.
+    const heldValue=held*((P.stripeGrants?.enabled||P.stripeSimplified)?1+(row.sMarked||0):1);
+    const basis=prev?.sBasis??held*(P.stripeStartingBasisPct??1);
+    const check=liquidity.fundingCheck({year:buyYear,quarter,need,heldValue,
+      vestPerQuarter,vestByQuarter:row.sVestByQuarter,otherCash},{...P,capGainsTaxRate:rate,costBasisPct:heldValue>0?Math.min(1,basis/heldValue):1});
     // How much of the purchase leans on stock rather than cash — the thing that makes the
     // date matter. Fully funded from the portfolio, the tender calendar is irrelevant.
     const stripeShare=need>0?Math.min(1,Math.max(0,(need-otherCash)/need)):0;
@@ -140,7 +146,7 @@
         `The ${buyYear} down payment is short by ${usd(check.shortfall)} at closing`,
         [ev('Cash needed at closing',usd(need),'projection dpOut'),
          ev(`Closing quarter`,`Q${quarter}`+(P.homePurchaseQuarter==null?' (assumed)':''),'plan setting homePurchaseQuarter'),
-         ev('Portfolio available above the floor',usd(otherCash),'projection'),
+         ev('Above reserve after estimated tax',usd(otherCash),'projection'),
          ev(`Raisable from Stripe by Q${quarter}`,usd(check.fromStripe),'tender and elective windows'),
          ev('Total available',usd(check.available),'computed'),
          ev('Shortfall',usd(check.shortfall),'computed')],
@@ -264,7 +270,7 @@
            ev('Actual',usd(actualMonthly)+'/mo',`${spending.completeMonths.length} complete months of transactions`),
            ev('Months averaged',spending.completeMonths.join(', '),'transaction ledger'),
            ev('Annualised difference',usd(delta),'computed')],
-          `Spending compounds through every year of the projection. A gap of this size held for a decade moves the final figure by far more than it moves this year's.`,
+          `Recent spending averages ${usd(Math.abs(actualMonthly-plannedMonthly))} a month ${delta>0?'above':'below'} this year’s budget. A one-time expense can change that average.`,
           delta>0?`Either the plan's expense assumptions are too low, or this is a run of unusual months. Check the category breakdown before changing the plan.`
                  :`The plan may be over-reserving. Confirm the months are representative before spending the difference.`,
           {delta}));
@@ -357,7 +363,7 @@
       {label:'Q3',due:`${y}-09-15`},{label:'Q4',due:`${y+1}-01-15`},
     ];
     const next=instalments.find(i=>daysTo(i.due)>=0);
-    if(next){
+    if(next&&(!ctx.watchYear||PlannerTime.year(next.due)===ctx.watchYear)){
       const d=daysTo(next.due);
       if(d<=45){
         if(!taxPlan||num(taxPlan.quarterlyPayment)==null){
@@ -403,7 +409,7 @@
     const tenderYear=nextTenderQ>=q?y:y+1;
     const tenderStart=`${tenderYear}-${String((nextTenderQ-1)*3+1).padStart(2,'0')}-01`;
     const dTender=daysTo(tenderStart);
-    if(dTender>=0&&dTender<=60&&ctx.pendingStripeSale>0){
+    if((!ctx.watchYear||tenderYear===ctx.watchYear)&&dTender>=0&&dTender<=60&&ctx.pendingStripeSale>0){
       alerts.push(alert(KIND.DEADLINE,SEVERITY.INFO,
         keyOf(KIND.DEADLINE,'tender',tenderYear,nextTenderQ),
         `The Q${nextTenderQ} ${tenderYear} tender opens in ${dTender} days`,
@@ -430,6 +436,10 @@
     for(const d of decisions){
       if(d.status&&d.status!=='active')continue;
       for(const cond of d.reconsiderWhen||[]){
+        if(ctx.watchYear&&(
+          (cond.year!=null&&Number(cond.year)!==ctx.watchYear)||
+          (['homePrice','mortgageRate'].includes(cond.metric)&&!ctx.watchHome)
+        ))continue;
         const hit=evaluateCondition(cond,ctx);
         if(hit.status==='unknown'){
           skipped.push(skip(KIND.DECISION_REVIEW,SKIP.NO_DATA,hit.missing,
@@ -458,7 +468,7 @@
            ev('Because',d.rationale||'—','decision log')],
           `You set this review date yourself when you made the decision.`,
           `Confirm the decision still holds, or record a new one.`,
-          {decisionId:d.id}));
+          {decisionId:d.id,dueDate:isoDay(d.reviewBy)}));
       }
     }
     return{alerts,skipped};
@@ -508,10 +518,25 @@
   // ── Running everything ───────────────────────────────────────────────────
   const CHECKS=[reserveFloor,homeFunding,concentration,divergence,spendingPace,deadlines,decisionReview];
 
-  function detect(ctx){
+  // Filter inputs first. A distant low point would otherwise displace
+  // this year's reserve issue and trip unrelated decision conditions.
+  function current(ctx){
+    const today=PlannerTime.day(ctx.today),watchYear=PlannerTime.year(today);
+    const R=(ctx.R||[]).filter(r=>r.yr===watchYear);
+    const watchHome=ctx.P?.housingMode!=='rent'&&Number(ctx.P?.homePurchaseYear)===watchYear;
+    const checks=CHECKS.filter(fn=>fn!==homeFunding||watchHome);
+    const row=R[0];
+    const P=ctx.P;
+    const fundingOnly=row?.liq<0&&P&&P.liquidReserveFloor==null&&P.stripeLiquidFloor==null;
+    return detect({...ctx,today,watchYear,watchHome,R,
+      P:fundingOnly?{...P,liquidReserveFloor:0}:P,
+      pendingStripeSale:row?(row.sSold||0)+(row.sHold||0):0,
+      marginalRate:row?.sVestRate??ctx.marginalRate},checks);
+  }
+  function detect(ctx,checks=CHECKS){
     const c=ctx||{};
     const alerts=[],skipped=[],failed=[];
-    for(const check of CHECKS){
+    for(const check of checks){
       try{
         const out=check(c)||{};
         for(const a of out.alerts||[])alerts.push({...a,detectedAt:c.today||isoDay(new Date())});
@@ -523,7 +548,7 @@
       }
     }
     return{alerts,skipped,failed,
-      checksRun:CHECKS.length-failed.length,checksTotal:CHECKS.length,
+      checksRun:checks.length-failed.length,checksTotal:checks.length,
       generatedAt:c.today||isoDay(new Date())};
   }
 
@@ -566,7 +591,8 @@
       const r=RANK[a.severity]-RANK[b.severity];
       if(r!==0)return r;
       // Within a severity, sooner beats later: a 2027 breach outranks a 2049 one.
-      const ay=a.year??a.dueDate??'9999',by=b.year??b.dueDate??'9999';
+      const when=x=>x.dueDate||(x.year?x.year+'-'+(['','03-31','06-30','09-30','12-31'][x.quarter]||'12-31'):o.today||'9999');
+      const ay=when(a),by=when(b);
       return String(ay)<String(by)?-1:String(ay)>String(by)?1:a.key<b.key?-1:1;
     });
     return{
@@ -599,7 +625,7 @@
 
   const api={SEVERITY,KIND,SKIP,METRICS,OPS,
     reserveFloor,homeFunding,concentration,divergence,spendingPace,deadlines,decisionReview,
-    evaluateCondition,detect,applyStates,dedupe,prioritize,briefingInput,keyOf};
+    evaluateCondition,detect,current,applyStates,dedupe,prioritize,briefingInput,keyOf};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   else root.PlannerMonitors=api;
 })(typeof window!=='undefined'?window:this);
