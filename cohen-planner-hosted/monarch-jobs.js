@@ -15,10 +15,23 @@ function createMonarchJobs({db,live,holdings,sync,now=Date.now}) {
       return await task();
     }finally{if(locked)await connection.query('SELECT pg_advisory_unlock($1)',[LOCK]).catch(()=>{});connection?.release();running=false;}
   }
+  let checkedDay='';
+  async function verify(day){
+    if(!sync.verifyClosedMonth||checkedDay===day)return;
+    try{
+      const status=await sync.verifyClosedMonth(day);
+      if(status!=='done')console.log('COVERAGE_CHECK',status);
+      checkedDay=day;
+    }catch{console.log('COVERAGE_CHECK deferred');checkedDay=day}
+  }
   async function daily(){
     if(running)return;
     const previous=await state(),stamp=now();
-    if(previous.lastSuccessAt&&Time.day(new Date(previous.lastSuccessAt))===Time.day(new Date(stamp)))return;
+    if(previous.lastSuccessAt&&Time.day(new Date(previous.lastSuccessAt))===Time.day(new Date(stamp))){
+      const day=Time.day(new Date(stamp));
+      if(checkedDay!==day&&(await live.status()).connected)return execute(()=>verify(day));
+      return;
+    }
     if(previous.lastAttemptAt&&stamp-Date.parse(previous.lastAttemptAt)<30*60*1000)return;
     if(!(await live.status()).connected)return;
     return execute(async()=>{
@@ -26,11 +39,12 @@ function createMonarchJobs({db,live,holdings,sync,now=Date.now}) {
       const sources={},errors=[];
       for(const [name,read] of [
         ['balances',()=>live.getSnapshot(true)],['holdings',()=>holdings('1M',true)],
-        ['transactions',async()=>{await sync.syncCategories();return sync.incremental({lookbackDays:45});}]
+        ['transactions',async()=>{await sync.syncCategories();return sync.incremental({lookbackDays:45,today:Time.day(new Date(stamp))});}]
       ]){
-        try{const result=await read();if(result.warning)throw new Error(result.warning);sources[name]={ok:true,asOf:new Date(now()).toISOString()};}
+        try{const result=await read();if(result.warning||result.error)throw new Error(result.warning||result.error);sources[name]={ok:true,asOf:new Date(now()).toISOString()};}
         catch(err){sources[name]={ok:false,error:err.message};errors.push(name+': '+err.message);}
       }
+      if(sources.transactions.ok)await verify(Time.day(new Date(stamp)));
       const done=new Date(now()).toISOString();
       await save({sources,lastFinishedAt:done,lastError:errors.length?errors.join(' · '):null,...(!errors.length?{lastSuccessAt:done}:{})});
       return {sources};

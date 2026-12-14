@@ -190,6 +190,10 @@
         // Below 1 this year is a STUB: the plan opened partway through it, so these figures
         // cover only the months after that date. Say so before comparing it with a full year.
         fractionOfYearModelled:r.stubFrac,
+        calendarYear:{cashAfterTax:r.incFull,spending:r.totEFull,cashAfterSpending:r.incFull-r.totEFull,
+          averageMonthlyCashAfterSpending:Math.round((r.incFull-r.totEFull)/12),closingSeparate:r.dpOut||0,
+          childcare:r.ccFull,tuition:r.tuFull,netIncludingStock:r.flowFull},
+        unfunded:Math.max(0,-r.liq),
         income:{gross:r.gross,tax:r.tax,effectiveRate:r.effRate,
           cashAvailable:r.inc,normCash:r.normCash,normStock:r.normStock,nancyGross:r.nancyG},
         // The four components and the one-off, which SUM to total — exactly, because the
@@ -203,9 +207,9 @@
           fullYearTotal:r.totEFull,
           kidsInSchool:r.kiy,propertyTaxWithinHousing:r.ptax},
         netFlow:r.flow,cashGap:r.gap,incomeGap:r.incGap,
-        balances:{liquidExStripe:r.liq,stripeEquity:r.sEnd,homeEquity:r.eq,
+        balances:{liquidIncludingStripe:r.liquidAssets,liquidExStripe:r.liq,stripeEquity:r.sEnd,homeEquity:r.eq,
           retirement:r.k401,netWorth:r.netWorth,netWorthExRetirement:r.nw},
-        stripe:{soldForCash:r.sSold,retained:r.sRet,shareOfNetWorth:r.sPct},
+        stripe:{soldForCash:r.sSold,priorSharesSold:r.sHold,retained:r.sRet,shareOfNetWorth:r.sPct},
       })),
       notes:{
         expenses:'housing + homeUpkeep + living + childcare + tuition + oneOffAdjustment = total, exactly, and livingBreakdown sums to living the same way. Housing is rent, or mortgage + property tax + insurance once the home is bought. Home upkeep covers maintenance and repairs. Living is opened out in livingBreakdown — groceries, dining, shopping, clothing, vacations, auto, insurance, misc, entertainment, charity, medical, transit and utilities — each already including that year\'s share for every child.',
@@ -383,6 +387,8 @@
 
   // ── The schemas the model sees ──────────────────────────────────────────
   const TOOLS=[
+    {name:'family_review',description:'Read the household decision notes and evidence for a year, including an extra month of childcare when relevant, shifting the purchase by two years, and suspending Stripe sales. These are illustrations, never edits.',
+      input_schema:{type:'object',properties:{year:{type:'integer'}},required:[]}},
     {
       name:'compute',
       description:'Run the household projection and return named metrics. Use this for EVERY number you report — never calculate in your head. Pass `overrides` to model a change; omit it for the plan as it stands. Returns the assumptions behind the figures, which you should state alongside them.',

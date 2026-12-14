@@ -473,14 +473,7 @@ function experienceWhatIf(){
 function experienceAdvisor(){
   const ca=document.getElementById('chartArea');
   const h=ca.querySelector('h2');if(h)h.textContent='Advisor';
-  const composer=ca.querySelector('.adv-composer');
-  if(composer&&!_demoMode){
-    const p=document.createElement('div');p.className='ex-advisor-prompts';
-    p.innerHTML=[['Selected year','Explain cash flow and the biggest risks in the selected year.'],['Pressure points','Which years are most financially demanding? Separate cash shortfalls, equity sales and liquidity.'],['Housing tradeoffs','Explain what limits our home affordability and what assumptions most change the answer.'],['Check assumptions','Which assumptions in our plan deserve the most scrutiny? Name the evidence and uncertainty.']].map(([label,q])=>`<button onclick="experienceAdvisorPrompt('${q}')">${label} ↗</button>`).join('');
-    composer.before(p);
-  }
 }
-function experienceAdvisorPrompt(q){const el=document.getElementById('advInput');if(el){el.value=q;el.focus();}}
 let walkthroughIndex=0;
 const walkthroughSteps=[['Your position','Start with observed balances and modeled cash flow. Open the composition to inspect account coverage.','cockpit',null],['Your future','Scrub through the years. Family milestones and financial pressure points move together.','projection','life'],['Your spending','See your household plan beside imported actual spending. Open any category to inspect its rules.','today','budget'],['Your decisions','Explore a home purchase, monthly payments and rent versus buy. Preview assumptions before applying them.','home','housing'],['Your advisor','Ask a focused question with the current plan in view. Review proposed changes before accepting them.','advisor',null]];
 function openGuidedWalkthrough(){walkthroughIndex=0;walkthroughShow();}

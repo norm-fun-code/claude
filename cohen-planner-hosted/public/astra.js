@@ -398,9 +398,9 @@ const Astra=(()=>{
   const {missing,unverified}=d;
   if(missing.length+unverified.length>4)return `Only ${d.actual?.months||0} of ${month} closed months are verified for ${now}. Check the import before changing the budget.`;
   const pieces=[];
-  if(unverified.length)pieces.push(`Monarch has ${list(unverified)} transactions, but coverage needs verification.`);
+  if(unverified.length)pieces.push(`We have transactions for ${list(unverified)}, but the import hasn’t confirmed every day of the month.`);
   if(missing.length)pieces.push(`No spending records came through for ${list(missing)}.`);
-  return pieces.join(' ')+' The annual pace is still uncertain.';
+  return pieces.join(' ')+' We’ve left the '+now+' pace out until the record is complete.';
  }
  function familyChapter(r,prev,following,data,changes,label,now,month){
   const yr=r.yr,margin=r.incFull-r.totEFull;
@@ -675,14 +675,16 @@ const Astra=(()=>{
   const period=PlannerTime.formatDate(PlannerTime.day(),{month:'long',year:'numeric'});
   const through=complete?monthLabel(actual.through):'';
   const focus=d.row;
+  const planned=!gap&&(!complete||(mo>=9&&next&&!['above','exceeded'].includes(status)));
   let title,body;
   if(gap){
    title=`A projected funding gap in ${gap.yr}`;
    body=`The plan ends ${gap.yr} short by ${exact(-gap.liq)} after modeled sales and withdrawals.${gap.dpOut?' Closing costs and the down payment require '+exact(gap.dpOut)+' that year.':''}`;
-  }else if(!complete){
-   const free=(focus.incFull-focus.totEFull)/12;
-   title=free<0?`Cash pay falls short in ${focus.yr}`:`Cash pay covers ${focus.yr} spending`;
-   body=`The ${focus.yr} plan leaves ${exact(Math.abs(free))} a month ${free<0?'to fund':'after expenses'}, before stock and any closing payment. ${coverageText(d,now,mo)}`;
+  }else if(planned){
+   const cash=FamilyAdvice.cash(P,focus);
+   title=cash.extra&&cash.margin>0&&!cash.closing?`What’s left after childcare in ${focus.yr}?`:cash.title;
+   body=cash.extra&&cash.margin>0&&!cash.closing?
+     `Your paychecks cover the year’s spending, including ${cash.care.months===1?'one month':cash.care.months+' months'} of childcare. That leaves ${exact(cash.margin)} before stock, or ${exact(cash.monthly)} a month on average. An extra month of care at ${exact(cash.extra)} would ${cash.margin>=cash.extra?'leave '+exact(cash.margin-cash.extra)+' for the year.':'put you '+exact(cash.extra-cash.margin)+' over cash pay.'}`:cash.story;
   }else if(status==='exceeded'){
    title=`Spending has passed the ${now} budget`;
    body=`Through ${through}, spending totaled ${exact(actual.total)}, ${exact(actual.total-current.totEFull)} above the full-year plan. Review large purchases before changing recurring expenses.`;
@@ -697,24 +699,29 @@ const Astra=(()=>{
     body+=` ${child?'With '+(child===1?'your first child':'baby '+child)+' expected in '+next.yr+', ':('In '+next.yr+', ')}${care>1?'planned childcare rises by '+exact(care)+'/mo':Math.abs(shift)>=1?'planned spending '+(shift>0?'rises':'falls')+' by '+exact(Math.abs(shift))+'/mo':'planned spending stays level'}. Cash pay ${margin<0?'falls short by':'leaves'} ${exact(Math.abs(margin))}/mo before stock.`;
    }else body+=` The annual budget leaves ${exact(room)}/mo for the rest of ${now}.`;
   }
-  const link=action==='funding'?'Inspect '+gap.yr:action==='spending'?'Review spending':action==='tender'?'Feb '+tender.yr+' Stripe tender':action==='home'?'Check '+home.yr+' home purchase':'Open '+focus.yr+' budget';
+  const link=planned?'Explore with Advisor':action==='funding'?'Inspect '+gap.yr:action==='spending'?'Review spending':action==='tender'?'Feb '+tender.yr+' Stripe tender':action==='home'?'Check '+home.yr+' home purchase':'Open '+focus.yr+' budget';
   const item=(label,v)=>`<div><span>${label}</span><strong>${v}</strong></div>`;
   const rail=el.querySelector('.cf-copy');
   rail.innerHTML=`<div class="cf-date">${_demoMode?'Demo · ':''}Family briefing &nbsp; / &nbsp; ${period}</div>
     <h2>${esc(title)}</h2><p>${esc(body)}</p>
     <div class="cf-actions"><button data-review="${action}">${link} ${icon('expand')}</button><button data-evidence aria-expanded="false" aria-controls="cf-proof">See the numbers</button></div>`;
   const proof=el.querySelector('#cf-proof');
-  proof.innerHTML=`<div class="cf-facts">${complete?
+  proof.innerHTML=`<div class="cf-facts">${gap?
+    item('First shortfall',gap.yr)+item('Unfunded spending',exact(-gap.liq))+item('Closing',exact(gap.dpOut||0)):!planned&&complete?
     item('Spent through '+through,exact(actual.total))+item('Budget / month',exact(current.totEFull/12))+item('Actual / month',exact(actual.perMonth))+item(room<0?'Over annual plan':'Budget remaining',exact(Math.abs(current.totEFull-actual.total))):
     item(focus.yr+' net cash pay',exact(focus.incFull))+item('Planned spending',exact(focus.totEFull))+item('Cash after spending',exact(focus.incFull-focus.totEFull))}</div>
-    <p>${complete?`${actual.months} verified ${actual.months===1?'month':'months'} from Monarch compared with an even monthly budget. The open month is excluded.${actual.unmappedTotal?' Includes '+exact(actual.unmappedTotal)+' uncategorized spending.':''}`:'Full-year estimates from the selected plan. Only complete, closed months count toward spending pace.'} Cash pay excludes stock. Home closing expenses are separate. Figures use nominal dollars.</p>
+    ${planned&&complete?`<p>Through ${through}, ${now} spending averaged ${exact(actual.perMonth)} a month against a budget of ${exact(current.totEFull/12)}.</p>`:''}
+    ${!complete?`<p>${esc(coverageText(d,now,mo))}</p><button class="cf-ledger">Review ${now} spending ↗</button>`:''}
+    <p>${complete?`${actual.months} verified ${actual.months===1?'month':'months'} from Monarch compared with an even monthly budget. The open month is excluded.${actual.unmappedTotal?' Includes '+exact(actual.unmappedTotal)+' uncategorized spending.':''}`:'Full-year estimates from the selected plan. Only complete, closed months count toward spending pace.'} Cash pay excludes stock. ${focus.dpOut?'Home closing expenses are separate. ':''}Figures use nominal dollars.</p>
     ${home?`<p>${home.yr} home purchase · ${exact(home.dpOut)} at closing. Projected year-end liquid assets of ${exact(home.liquidAssets)} include ${exact(home.sEnd)} in vested Stripe.</p>`:''}
     ${tender?`<p>February ${tender.yr} tender · ${P.stripeGrants?.prices?.[tender.yr]?.grant>0?'The recorded grant price overrides the tender for May.':'The tender price determines estimated May shares on '+exact(tender.sGross)+' of planned stock income.'}</p>`:''}`;
   proof.hidden=!proofOpen;
   const evidence=rail.querySelector('[data-evidence]');
   const sync=()=>{evidence.setAttribute('aria-expanded',String(!proof.hidden));evidence.textContent=proof.hidden?'See the numbers':'Hide the numbers'};
   sync();evidence.onclick=()=>{proofOpen=!proofOpen;proof.hidden=!proofOpen;sync()};
+  proof.querySelector('.cf-ledger')?.addEventListener('click',()=>experienceUtility('today','spending'));
   rail.querySelector('[data-review]').onclick=()=>{
+   if(planned){advFocusYear=focus.yr;advSection='advice';advTopic='cash';experienceUtility('advisor');return}
    if(action==='funding')lifeOpenYear(gap.yr);
    if(action==='spending')experienceUtility('today','spending');
    if(action==='tender'){stripeWorkspace='assumptions';stripeTenderYear=tender.yr;experienceUtility('stripe')}

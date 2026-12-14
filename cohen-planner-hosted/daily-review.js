@@ -31,7 +31,9 @@ function review(ctx,states,previous){
  const ranked=Monitors.prioritize(raw.alerts,states,{today,limit:3});
  const detection=Monitors.briefingInput(raw,ranked);
  const previousFlags=new Set(previous?.openKeys||[]);
- const flags=[...ranked.priorities,...ranked.more].filter(a=>['critical','warning'].includes(a.severity)&&a.key!=='divergence:spending:below');
+ const flags=[...ranked.priorities,...ranked.more].filter(a=>
+  (['critical','warning'].includes(a.severity)&&a.key!=='divergence:spending:below')||
+  (a.kind===Monitors.KIND.DECISION_REVIEW&&a.key.endsWith(':reviewBy')));
  const key=a=>a.key+'|'+a.severity;
  const fresh=flags.filter(a=>!previousFlags.has(key(a))&&!(a.severity==='warning'&&previousFlags.has(a.key+'|critical')));
  const topics=[...new Set(fresh.map(a=>a.kind))];

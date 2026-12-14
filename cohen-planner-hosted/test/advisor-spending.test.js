@@ -50,6 +50,7 @@ describe('get_spending hands the advisor the ledger it already holds', () => {
     const by = Object.fromEntries(r.categoriesPerMonth.map(c => [c.name, c]));
     expect(by.Rent.perMonth).toBe(8000);          // 16000 over two closed months, not 20000/3
     expect(by.Groceries.perMonth).toBe(5000);
+    expect(r.verifiedCategoriesPerMonth.find(c=>c.name==='Groceries').perMonth).toBe(6000);
     expect(by.Groceries.refunds).toBe(200);
     expect(r.monthly.map(m => m.month)).toEqual(['2026-01', '2026-02']);
     expect(r.currentMonthSoFar).toEqual({ month: '2026-03', income: 20000, spending: 5000 });

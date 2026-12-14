@@ -291,3 +291,27 @@ describe('incomplete imports preserve saved history',()=>{
     expect(result.months).toEqual([]);
   });
 });
+
+describe('Closed month verification',()=>{
+ it('can replace partial coverage with a complete incremental read',async()=>{
+  const db=fakeDb(),live=fakeLive([raw('t')]),sync=createMonarchSync({db,live});
+  await sync.backfill({startDate:'2026-03-01',endDate:'2026-03-12'});
+  await sync.incremental({today:'2026-04-03'});
+  expect((await sync.state()).windows['2026-03'].endDate).toBe('2026-04-03');
+ });
+ it('can verify an older month with existing records and skips the open month',async()=>{
+  const db=fakeDb(),live=fakeLive([raw('t')]),sync=createMonarchSync({db,live});
+  await sync.backfill({startDate:'2026-03-01',endDate:'2026-03-12'});
+  expect(await sync.verifyClosedMonth('2026-05-12')).toBe('confirmed');
+  expect(live.calls.at(-1)).toMatchObject({startDate:'2026-03-01',endDate:'2026-03-31'});
+  expect(await sync.verifyClosedMonth('2026-05-12')).toBe('done');
+ });
+ it('preserves existing records when a verification read omits an ID',async()=>{
+  const db=fakeDb(),a=createMonarchSync({db,live:fakeLive([raw('t')])});
+  await a.backfill({startDate:'2026-03-01',endDate:'2026-03-12'});
+  const b=createMonarchSync({db,live:fakeLive([])});
+  expect(await b.verifyClosedMonth('2026-05-12')).toBe('unmatched');
+  expect((await b.state()).windows['2026-03'].endDate).toBe('2026-03-12');
+  expect(db.tx.get('t').deleted_at).toBeNull();
+ });
+});

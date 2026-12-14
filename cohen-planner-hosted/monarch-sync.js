@@ -208,16 +208,17 @@ function createMonarchSync({ db, live, now = Date.now }) {
       // and zero verified months — which reads downstream as "0 complete months of history",
       // and the advisor then tells you to go and export a CSV from Monarch.
       //
-      // A 45-day lookback finishes the month before it on any day after the 15th, and the
-      // month in progress never qualifies. Existing windows are left alone: a backfill's
-      // record carries a row count this one cannot.
+      // Preserve a full backfill's row count. A shorter prior import, however,
+      // must not keep a subsequently verified month marked as incomplete.
       const s = await state();
       const windows = { ...s.windows };
       for (const [ms, me] of monthChunks(from, to)) {
         const key = ms.slice(0, 7);
         const lastDay = new Date(Date.UTC(Number(key.slice(0, 4)), Number(key.slice(5, 7)), 0))
           .toISOString().slice(0, 10);
-        if (windows[key] || ms > key + '-01' || me < lastDay) continue;
+        const prior = windows[key];
+        if ((prior && prior.startDate <= key+'-01' && prior.endDate >= lastDay) ||
+            ms > key+'-01' || me < lastDay || key===to.slice(0,7)) continue;
         windows[key] = { syncedAt: new Date(now()).toISOString(), count: null, startDate: from, endDate: to };
       }
       await saveState({ windows, lastSyncAt: new Date(now()).toISOString(), lastError: null });
@@ -226,6 +227,33 @@ function createMonarchSync({ db, live, now = Date.now }) {
       await saveState({ lastError: { at: new Date(now()).toISOString(), message: err.message, window: `${from}..${to}` } });
       return { written: 0, removed: 0, from, to, error: err.message };
     }
+  }
+
+  // Verify one closed month that already has records, without deleting
+  // unmatched local rows or marking a partial response as authoritative.
+  async function verifyClosedMonth(today) {
+    const s=await state();
+    if(s.lastVerification===today)return 'done';
+    const first=today.slice(0,4)+'-01-01', current=today.slice(0,7);
+    const last=new Date(Date.parse(current+'-01')-86400000).toISOString().slice(0,10);
+    const holes=monthChunks(first,last).reverse().filter(([start,end])=>{
+      const w=s.windows?.[start.slice(0,7)];
+      return !(w?.startDate<=start&&w.endDate>=end);
+    });
+    for(const [startDate,endDate] of holes){
+      const prior=await ledger({startDate,endDate});
+      if(!prior.length)continue;
+      const result=await pullWindow(startDate,endDate);
+      if(!prior.every(r=>result.seen.has(r.id))){
+        await saveState({lastVerification:today});
+        return 'unmatched';
+      }
+      const window={startDate,endDate,count:result.total,syncedAt:new Date(now()).toISOString()};
+      await saveState({lastVerification:today,windows:{...s.windows,[startDate.slice(0,7)]:window}});
+      return 'confirmed';
+    }
+    await saveState({lastVerification:today});
+    return 'complete';
   }
 
   async function syncCategories() {
@@ -322,7 +350,7 @@ function createMonarchSync({ db, live, now = Date.now }) {
     return rows.length > 0;
   }
 
-  return { initSchema, backfill, incremental, syncCategories, syncBudgets,
+  return { initSchema, backfill, incremental, verifyClosedMonth, syncCategories, syncBudgets,
     ledger, localCategories, status, setOverride, upsert, reconcileDeletions, pullWindow, state };
 }
 

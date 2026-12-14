@@ -95,3 +95,38 @@ it('runs after the core sync even when separate holdings detail is unavailable',
  await service.tick();
  expect(log[0]).toContain('2026-12-13 review');
 });
+
+const Advice=require('../public/advice');
+describe('Advisor and Overview share calendar-year evidence',()=>{
+ it('uses actual paid months and distinguishes a margin from an extra bill',()=>{
+  const plan={...p,kid1Birth:2027,kid1YeshivaStartAge:3,kid1CareSchedule:[{fromMonth:8,untilMonth:18,monthly:3800}]};
+  const row={yr:2027,incFull:227264,totEFull:212000,childEducation:[{child:1,care:15200}]};
+  const note=Advice.cash(plan,row);
+  expect(note).toMatchObject({monthly:1272,margin:15264,extra:3800,care:{months:4}});
+  expect(note.story).toContain('$11,464');
+  expect(note.story).not.toContain('closing');
+  expect(Advice.cash(plan,{...row,dpOut:30000}).story).toContain('$14,736');
+  expect(Advice.cash(plan,{...row,incFull:190000}).story).toContain('$1,833');
+ });
+ it('uses the same purchase date comparison and keeps changes off the plan',()=>{
+  const plan={...p,housingMode:'buy',homePurchaseYear:2030,startingLiquid:1500000};
+  const old=JSON.stringify(plan),R=M.run(plan).R;
+  const report=Advice.review(plan,R,2027,M.run);
+  const after=M.run({...plan,homePurchaseYear:2032}).R.find(x=>x.yr===2032);
+  const home=report.notes.find(n=>n.id==='home');
+  expect(home.facts[1][1]).toEqual('$'+Math.round(after.liquidAssets).toLocaleString('en-US'));
+  expect(JSON.stringify(plan)).toEqual(old);
+  expect(JSON.stringify(report)).not.toMatch(/NaN|undefined/);
+ });
+ it('elevates an unfunded year even if ending assets recover',()=>{
+  const rows=[{yr:2027,incFull:1,totEFull:2,liq:-1},{yr:2028,liq:1e6}];
+  expect(Advice.review({housingMode:'rent'},rows,2027,M.run).notes[0].id).toBe('gap');
+ });
+ it('signals a due decision once without disclosing its title',()=>{
+  const c={...ctx,decisions:[{id:'test',title:'Private note',reviewBy:ctx.today}],R:[{yr:2027,liq:900000}]};
+  const a=Daily.review(c,{}).detection;
+  expect(a.signal).toMatchObject({status:'review',topics:['decisionReview']});
+  expect(JSON.stringify(a.signal)).not.toContain('Private note');
+  expect(Daily.review(c,{},a).detection.signal.status).toBe('quiet');
+ });
+});
