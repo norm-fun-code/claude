@@ -36,15 +36,23 @@ function createReview({db,context,jobs,clock=Date.now,notify=console.log}){
   const stamp=clock(),today=Time.day(new Date(stamp));
   if(busy||today===finished||stamp-lastTry<1800000)return;
   busy=true;
+  let stage='sync';
   try{
    const sync=await jobs.status();
    if(sync.running)return;
-   if(!sync.lastSuccessAt||Time.day(sync.lastSuccessAt)!==today){
-    if(sync.lastError||Time.formatDate(new Date(stamp),{hour:'2-digit',hourCycle:'h23'})>='06')signal(today,'unavailable');
+   // Holdings detail is independent of the two feeds used by Watchlist.
+   const fresh=name=>sync.sources?.[name]?.ok&&Time.day(sync.sources[name].asOf)===today;
+   if(Time.day(sync.lastSuccessAt||'')!==today&&!(fresh('balances')&&fresh('transactions'))){
+    stage=!sync.lastAttemptAt?'paused':!sync.lastError?'pending':
+     /verify|auth|login|sign in|expired|unauthorized|forbidden|reconnect|session|401|403/i.test(sync.lastError)?'reconnect':
+     !fresh('balances')&&!fresh('transactions')?'feeds':!fresh('balances')?'balances':'transactions';
+    if(sync.lastError||Number(Time.formatTime(new Date(stamp),{hour:'2-digit',hourCycle:'h23'}).slice(0,2))>=6)
+     signal(today,'unavailable',stage);
     return;
    }
    lastTry=stamp;
    const id='daily_'+today;
+   stage='history';
    const prior=await db.query("SELECT id,detection FROM briefings WHERE id LIKE 'daily_%' AND status='ready' ORDER BY generated_at DESC LIMIT 1");
    const previous=prior.rows[0];
    if(previous?.id===id){
@@ -53,16 +61,20 @@ function createReview({db,context,jobs,clock=Date.now,notify=console.log}){
     if(last)signal(today,last.status,last.fingerprint);
     return;
    }
+   stage='context';
    const ctx=await context(today,{live:true});
+   stage='states';
    const states={};
    for(const row of (await db.query('SELECT alert_key,state,snooze_until FROM alert_states')).rows)
     states[row.alert_key]={state:row.state,until:row.snooze_until?.toISOString()||null};
+   stage=ctx.sources.plan==='missing'?'live-plan':ctx.sources.plan!=='ok'?'projection':'checks';
    const out=review(ctx,states,previous?.detection);
+   stage='persist';
    const saved=await db.query("INSERT INTO briefings (id,status,completed_at,detection,narrative,complete) VALUES ($1,'ready',NOW(),$2,$3,$4) ON CONFLICT (id) DO NOTHING RETURNING id",
     [id,JSON.stringify(out.detection),out.narrative,out.complete]);
    finished=today;
    if(saved.rowCount)signal(today,out.detection.signal.status,out.detection.signal.fingerprint);
-  }catch(_){lastTry=stamp;signal(today,'unavailable')}
+  }catch(_){lastTry=stamp;signal(today,'unavailable',stage)}
   finally{busy=false}
  }
  function start(){if(timer)return;tick();timer=setInterval(tick,5*60*1000);timer.unref()}

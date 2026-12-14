@@ -61,7 +61,7 @@ describe('Private daily checks',()=>{
   const db={query:async(sql,args)=>{if(sql.startsWith('INSERT'))writes.push(args);return {rows:[],rowCount:1}}};
   const service=Daily.createReview({db,context:async()=>ctx,jobs,clock,notify:s=>log.push(s)});
   await service.tick();await service.tick();
-  expect(log).toEqual(['COHEN_CHECK_V1 2026-12-13 unavailable none']);
+  expect(log).toEqual(['COHEN_CHECK_V1 2026-12-13 unavailable paused']);
   success=new Date(clock()).toISOString();
   await service.tick();await service.tick();
   expect(writes).toHaveLength(1);
