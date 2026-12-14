@@ -82,10 +82,10 @@
     alerts.push(alert(KIND.RESERVE_FLOOR,insolvent?SEVERITY.CRITICAL:SEVERITY.WARNING,
       keyOf(KIND.RESERVE_FLOOR,insolvent?'negative':'below',subject.yr),
       insolvent
-        ?`Projected liquid assets go negative in ${subject.yr}`
+        ?`Cash and taxable investments go negative in ${subject.yr}`
         :`Reserve floor is breached in ${breaches.length} year${breaches.length===1?'':'s'}, worst in ${worst.yr}`,
       [ev('Reserve floor',usd(floor),'plan setting liquidReserveFloor'),
-       ev(`Projected liquid, ${subject.yr}`,usd(subject.liq),'projection'),
+       ev(`Cash + taxable, ${subject.yr}`,usd(subject.liq),'projection'),
        ev('Shortfall against the floor',usd(floor-subject.liq),'computed'),
        ev('Years below the floor',String(breaches.length),'projection'),
        ev('First year below',String(breaches[0].yr),'projection')],

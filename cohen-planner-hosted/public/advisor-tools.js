@@ -128,9 +128,9 @@
   const METRICS={
     finalNetWorth:{label:'Net worth at plan end',pick:r=>r.R[r.R.length-1].netWorth,fmt:usd},
     final401k:{label:'401(k) at plan end',pick:r=>r.R[r.R.length-1].k401,fmt:usd},
-    liquidFloor:{label:'Lowest projected liquid assets',pick:r=>Math.min(...r.R.map(x=>x.liq)),fmt:usd},
+    liquidFloor:{label:'Lowest liquid assets incl. vested Stripe',pick:r=>Math.min(...r.R.map(x=>x.liquidAssets)),fmt:usd},
     liquidFloorYear:{label:'Year of the liquid low point',
-      pick:r=>r.R.reduce((a,b)=>b.liq<a.liq?b:a).yr,fmt:String},
+      pick:r=>r.R.reduce((a,b)=>b.liquidAssets<a.liquidAssets?b:a).yr,fmt:String},
     drawYears:{label:'Years drawing on savings or held Stripe',pick:r=>r.drawYears,fmt:n=>`${n} yrs`},
     worstNetFlow:{label:'Worst year net flow',pick:r=>Math.min(...r.R.map(x=>x.flow)),fmt:usd},
     negativeFlowYears:{label:'Years with negative net flow',

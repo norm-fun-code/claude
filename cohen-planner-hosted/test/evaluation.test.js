@@ -28,7 +28,7 @@ describe('Realistic household questions',()=>{
     // Every figure traces back to the engine, not to the comparison layer.
     const truth=M.run({...P,homePrice:3000000});
     const alt=c.alternatives.find(a=>a.name==='$3M house');
-    expect(alt.metrics.liquidFloor.value).toBe(Math.min(...truth.R.map(r=>r.liq)));
+    expect(alt.metrics.liquidFloor.value).toBe(Math.min(...truth.R.map(r=>r.liq+r.sEnd)));
     expect(alt.metrics.downPayment.value).toBe(truth.dp);
     // And the comparison leads with what the two actually disagree about.
     expect(c.comparison[0].spread).toBeGreaterThan(0);

@@ -52,7 +52,7 @@
     const down=p.homePrice*p.downPctg/100;
     const peak=R.reduce((a,b)=>b.tu+b.cc>a.tu+a.cc?b:a);
     const last=R[R.length-1];
-    return{current,floor,tightest,purchase,beforeAssets,down,
+    return{current,floor,liquidLow:R.reduce((a,b)=>b.liquidAssets<a.liquidAssets?b:a),tightest,purchase,beforeAssets,down,
       closingBuffer:beforeAssets===null?null:beforeAssets-down,
       // `netWorth` is the SAME measure the Trajectory chart, the cockpit and the Decision
       // Room's own chart report, so the headline reconciles with them line for line.

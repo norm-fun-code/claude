@@ -93,10 +93,12 @@ describe('focused spending and budget presentation',()=>{
  });
  it('switches the displayed basis without changing compensation or saved assumptions',()=>{
   const t=presentation(),before=JSON.stringify(t.ctx.P);let renders=0;t.ctx.render=()=>{renders++};
+  let updates=0;
+  t.ctx.document={querySelector:selector=>selector==='.cockpit .so-story'?{updateIncome:()=>updates++}:null};
   expect(t.call('overviewIncomeView')).toBe('flex');
   t.call("setOverviewIncomeView('cash')");expect(t.call('overviewIncomeView')).toBe('cash');
   t.call("setOverviewIncomeView('income')");expect(t.call('overviewIncomeView')).toBe('income');
-  expect(JSON.stringify(t.ctx.P)).toBe(before);expect(renders).toBe(2);
+  expect(JSON.stringify(t.ctx.P)).toBe(before);expect(renders).toBe(0);expect(updates).toBe(2);
  });
  it('shows an actionable guide in selected-year dollars and clears high and low alerts after applying it',()=>{
   const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');

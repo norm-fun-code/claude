@@ -70,40 +70,82 @@ function stripeGrantSet(key,value){
   // Relative prices suffice for a valuation path; manual compensation needs no share price.
   if(!(P.stripeGrants.referenceTender>0))P.stripeGrants.referenceTender=1;
   markDirty();savePlannerState();
-  stripeKeepFocus(render);
+  render();
 }
-// A field that redraws the panel around itself loses the caret with it. Restores focus and
-// the selection to the same field afterwards, plus any scrolled table's position.
-function stripeKeepFocus(fn){
-  // Never let restoring the cursor cost someone their edit: without a live DOM this is just fn().
-  if(typeof document==='undefined'||!document.querySelectorAll)return fn();
-  const a=document.activeElement;
-  const id=a&&a.id&&document.getElementById('chartArea')?.contains(a)?a.id:null;
-  const sel=id?[a.selectionStart,a.selectionEnd]:null;
-  const tops=[...document.querySelectorAll('#chartArea .sg-table-wrap')].map(w=>w.scrollTop);
-  fn();
-  document.querySelectorAll('#chartArea .sg-table-wrap').forEach((w,i)=>{if(tops[i])w.scrollTop=tops[i]});
-  if(!id)return;
-  const el=document.getElementById(id);
-  if(!el)return;
-  el.focus();
-  try{if(sel&&sel[0]!=null)el.setSelectionRange(sel[0],sel[1])}catch(_){/* number inputs refuse a range in some browsers */}
+// Update derived cells and charts without replacing the active editor.
+// A live input handles Tab, stepper repeats and the on-screen keyboard itself.
+function stripePatch(live,next){
+  if(live.nodeType!==next.nodeType||live.nodeName!==next.nodeName||live.id!==next.id){
+    live.replaceWith(next);return;
+  }
+  if(live.nodeType!==1){
+    if(live.nodeValue!==next.nodeValue)live.nodeValue=next.nodeValue;
+    return;
+  }
+  if(live.localName==='svg'){
+    if(!live.isEqualNode(next))live.replaceWith(next);
+    return;
+  }
+  for(const a of Array.from(live.attributes)){
+    if(a.name!=='open'&&!next.hasAttribute(a.name))live.removeAttribute(a.name);
+  }
+  for(const a of next.attributes){
+    if(live.getAttribute(a.name)!==a.value)live.setAttribute(a.name,a.value);
+  }
+  if(live.localName==='input'){
+    if(live!==document.activeElement&&live.value!==next.value)live.value=next.value;
+    return;
+  }
+  const oldChildren=Array.from(live.childNodes),children=Array.from(next.childNodes);
+  children.forEach((child,i)=>{
+    if(oldChildren[i])stripePatch(oldChildren[i],child);
+    else live.append(child);
+  });
+  oldChildren.slice(children.length).forEach(child=>child.remove());
+  if(live.localName==='select'&&live.value!==next.value)live.value=next.value;
+}
+function stripeMount(content){
+  const area=document.getElementById('chartArea');
+  const html=`<div class="sg-workspace" data-stripe-view="${stripeWorkspace}">${content}</div>`;
+  const live=area.firstElementChild;
+  if(!live||live.dataset.stripeView!==stripeWorkspace){area.innerHTML=html;return}
+  const next=document.createElement('template');
+  next.innerHTML=html;
+  const root=next.content.firstElementChild;
+  // A newly added reference valuation can insert a chart above the editor.
+  // Keep the open section itself anchored and preserve horizontal table scroll.
+  const anchor=live.querySelector('#sg-growth-editor[open]')||live.querySelector('.sg-calendar');
+  const y=anchor?.getBoundingClientRect().top;
+  const editor=live.querySelector('#sg-growth-editor');
+  if(editor){
+    const fresh=root.querySelector('#sg-growth-editor');
+    stripePatch(editor,fresh);
+    fresh.remove();
+    const current=Array.from(live.children).filter(n=>n!==editor);
+    const updated=Array.from(root.children);
+    updated.forEach((n,i)=>current[i]?stripePatch(current[i],n):live.insertBefore(n,editor));
+    current.slice(updated.length).forEach(n=>n.remove());
+  }else stripePatch(live,root);
+  if(anchor?.isConnected&&y<innerHeight){
+    const shift=anchor.getBoundingClientRect().top-y;
+    if(Math.abs(shift)>1)window.scrollBy({top:shift,behavior:'instant'});
+  }
 }
 let stripeMatrixData, stripeMatrixChoice;
 const stripeMatrixPercent=rate=>Math.round(rate*100)+'%';
 const stripeMatrixShares=new Intl.NumberFormat('en-US',{maximumFractionDigits:1});
 const stripeMatrixPrice=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
-function stripeMatrixSetPrice(input){
+function stripeMatrixSetPrice(input,year=stripeMatrixData.quoteYear){
   const price=input.valueAsNumber;
   if(input.validity.badInput||(input.value!==''&&!(Number.isFinite(price)&&price>0))){
     showToast('Enter a positive share price.','red');
-    input.value=stripeMatrixData.quotedPrice??'';
+    input.value=P.stripeGrants?.matrixSharePrice?.price??'';
     return;
   }
   const c={...StripeGrants.setup(P),...P.stripeGrants};
-  P.stripeGrants={...c,matrixSharePrice:input.value===''?null:{year:stripeMatrixData.quoteYear,price}};
+  P.stripeGrants={...c,matrixSharePrice:input.value===''?null:{year,price}};
   savePlannerState();
-  stripeKeepFocus(render);
+  render();
 }
 const stripeMatrixWholeShares=new Intl.NumberFormat('en-US',{maximumFractionDigits:0});
 function stripeMatrixBillions(value){
@@ -111,13 +153,13 @@ function stripeMatrixBillions(value){
 }
 function stripeMatrixDetail(cell,priced){
   const {year,rate,stockIncome,withholding,mayPrice,grossShares,netNewShares,yearEndPrice,yearEndValuation}=cell;
-  const facts=[['Stock income',fmtF(stockIncome)]];
+  const facts=[['Feb '+year+' tender',stripeMatrixBillions(cell.tenderValuation)],['Stock income',fmtF(stockIncome)]];
   if(priced){
     facts.push(
-      ['Implied May price',stripeMatrixPrice.format(mayPrice)],
+      ['Feb price used in May',stripeMatrixPrice.format(mayPrice)],
       ['Gross new shares',stripeMatrixShares.format(grossShares)],
       [`Net added (${stripeMatrixPercent(withholding)} withheld)`,stripeMatrixShares.format(netNewShares)],
-      ['Year-end share price',stripeMatrixPrice.format(yearEndPrice)],
+      ['Dec share price',stripeMatrixPrice.format(yearEndPrice)],
       ['Shares held',stripeMatrixShares.format(cell.shares)]
     );
   }
@@ -168,7 +210,7 @@ function stripeMatrixHtml(R){
     <div class="sg-matrix-head">
       <div>
         <h2 id="sg-matrix-title">Stripe equity at year-end</h2>
-        <p id="sg-matrix-method">Hold all shares after withholding · <strong>Your stake</strong>${priced?', Stripe’s valuation and shares held':' and Stripe’s valuation'}.</p>
+        <p id="sg-matrix-method">May shares use February’s tender. December includes further growth · <strong>Your stake</strong>${priced?', Stripe’s valuation and shares held':' and Stripe’s valuation'}.</p>
       </div>
       <label class="sg-field"><span>Feb ${quoteYear} share price</span>
         <span class="sg-matrix-input">$<input type="number" id="sg-matrix-price" min="0.01" step="any" inputmode="decimal" value="${quotedPrice??''}" placeholder="${referencePrice==null?'Enter price':referencePrice.toFixed(2)}" onchange="stripeMatrixSetPrice(this)"></span>
@@ -188,25 +230,87 @@ function stripeMatrixHtml(R){
       <button type="button" onclick="stripeWorkspaceSet('prices')">Feb ${valuationYear} valuation · ${stripeMatrixBillions(valuationBase)} · ${matrix.assumedValuation?'assumed':'plan'}</button>
       <details>
         <summary>How it’s calculated</summary>
-        <p>Each row compounds Stripe’s valuation at a fixed annual rate. Your plan’s stock income divided by the implied May price gives gross new shares. You keep all shares after withholding${dilution>0?`. The share price reflects ${Number((dilution*100).toFixed(2))}% annual dilution`:''}. Your year-end stake equals total shares held × year-end share price.</p>
+        <p>Each row uses its own fixed CAGR for Stripe’s valuation. Annual stock income ÷ the February tender price estimates gross shares in May. Growth after February affects the modeled December value only. You keep all shares after withholding${dilution>0?`. The share price reflects ${Number((dilution*100).toFixed(2))}% annual dilution`:''}. Your year-end stake equals total shares held × year-end share price.</p>
       </details>
     </div>
     ${priced?'':'<p class="sg-matrix-missing">Enter the February share price to see share counts and implied May prices.</p>'}
   </section>`;
 }
+let stripeTenderYear=null;
+function stripeTenderChange(input){
+  if(!input.checkValidity()||input.value===''){
+    input.value=input.defaultValue;
+    showToast('Enter a growth rate within the supported range.','red');
+    return;
+  }
+  if(input.dataset.year)stripeTenderYear=Number(input.dataset.year);
+  U(input.dataset.key,input.valueAsNumber/100);
+}
+function stripeTenderSelect(year){
+  stripeTenderYear=year;
+  render();
+}
+function stripeTenderHtml(R,c){
+  const sy=P.planStartYear||2026;
+  const data=StripeGrants.tenderSchedule(P,R);
+  const {plans,priced,quoteYear,quotedPrice,referencePrice}=data;
+  if(!plans.length)return '';
+  const focus=plans.find(x=>x.year===stripeTenderYear)||plans[0];
+  const labelPrice=v=>v==null?'—':stripeMatrixPrice.format(v);
+  const count=v=>v==null?'—':stripeMatrixShares.format(v);
+  const bn=v=>v>0?stripeMatrixBillions(v):'—';
+  const dollars=v=>v==null?'—':fmtF(v);
+  const input=(year,rate)=>{
+    const key=year?'stripeRetY'+(year-sy-1):'stripeLongTermReturn';
+    const label=year?'February '+year+' tender growth':'Tender growth from '+(sy+11);
+    return `<span class="sg-percent"><input type="number" aria-label="${label}" id="tender-${key}" data-key="${key}" data-year="${year||''}" min="-99" max="${year?300:100}" step="any" value="${Number((rate*100).toFixed(4))}" onchange="stripeTenderChange(this)">%</span>`;
+  };
+  const afterExit=y=>P.fiConfig?.enabled&&y>=P.fiConfig.transitionYear;
+  const lines=plans.map(x=>`<tr class="${focus.year===x.year?'sg-selected':''}">
+   <th scope="row"><button type="button" id="sg-pick-${x.year}" aria-pressed="${focus.year===x.year}" onclick="stripeTenderSelect(${x.year})">Feb ${x.year}</button></th>
+   <td>${input(x.year,x.rate)}</td>
+   <td>${bn(x.valuation)}</td>
+   ${priced?`<td>${labelPrice(x.tender)}</td>`:''}
+   <td>${dollars(x.stock)}</td>
+   ${priced?`<td>${count(x.gross)}</td>`:''}
+   <td>${dollars(x.ending)}</td></tr>`).join('');
+  const y=focus.year,override=c.prices?.[y]?.grant>0;
+  const grant=focus.stock===0?'No new shares':priced?count(focus.gross)+' shares':dollars(focus.stock)+' stock income';
+  const fy=afterExit(y)&&P.fiConfig.portfolioReturn!=null;
+  const feb=focus.valuation>0?bn(focus.valuation):priced?labelPrice(focus.tender):stripeMatrixPercent(focus.rate)+' growth';
+  const hint=priced?`${dollars(focus.stock)} ÷ ${labelPrice(focus.may)} · ${count(focus.net)} after withholding`:'Enter a tender share price below to see share counts.';
+  return `<section class="sc sg-tenders">
+   <div class="sg-tender-head"><h3>From tender to holdings</h3><label>Year <select aria-label="Tender year" onchange="stripeTenderSelect(Number(this.value))">${plans.map(x=>`<option ${x===focus?'selected':''}>${x.year}</option>`).join('')}</select></label></div>
+   <div class="sg-steps" aria-live="polite">
+    <div><span>Feb ${y} · Tender</span><strong>${feb}</strong><small>${priced&&focus.valuation>0?labelPrice(focus.tender)+' per share':`Growth from Feb ${y-1}`}</small></div>
+    <div><span>May ${y} · Estimated grant</span><strong>${grant}</strong><small>${focus.stock?hint:'Stock income is zero this year.'}</small></div>
+    <div><span>Dec ${y} · Vested holdings</span><strong>${dollars(focus.ending)}</strong><small>After withholding and sales · ${fy?'portfolio return':'February price'}</small></div>
+   </div>
+   <p class="sg-note">${override?'May uses your recorded grant price.':'May uses the February tender price to estimate shares from annual stock income.'} ${fy?'The portfolio return takes over at exit.':'The plan carries the tender price through December.'} <button class="sg-jump" onclick="stripeWorkspaceSet('matrix')">Model growth after February ↗</button></p>
+   <div class="sg-start"><label>Feb ${quoteYear} tender price per share <span class="sg-percent">$<input id="sg-tender-quote" type="number" min="0.01" step="any" inputmode="decimal" value="${quotedPrice??''}" placeholder="${referencePrice==null?'Enter price':referencePrice.toFixed(2)}" onchange="stripeMatrixSetPrice(this,${quoteYear})"></span></label>
+    <button class="sg-jump" onclick="stripeWorkspaceSet('prices')">${c.referenceValuation>0?'Feb '+c.priceYear+' valuation · '+bn(c.referenceValuation):'Set reference valuation'} ↗</button></div>
+   <div class="sg-tender-head"><h3>Tender growth</h3><div class="sg-presets">${['conservative','base','bull'].map(k=>`<button onclick="applyStripePreset('${k}')">${k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</div></div>
+   <p class="sg-note">Each rate compares February with the previous February. Select a year to see the math above.${c.dilutionRate>0?' Share prices include '+Number((c.dilutionRate*100).toFixed(2))+'% annual dilution.':''}${c.valuationCeiling>0?' Company valuation growth is capped at '+bn(c.valuationCeiling)+'.':''}</p>
+   <div class="sg-table-wrap sg-calendar" tabindex="0" role="region" aria-label="Tender assumptions and share estimates">
+    <table><thead><tr><th>Tender</th><th>Growth</th><th>Valuation</th>${priced?'<th>Feb price</th>':''}<th>Stock income</th>${priced?'<th>May shares · gross</th>':''}<th>Dec holdings</th></tr></thead><tbody>${lines}</tbody></table>
+   </div>
+   <label class="sg-long">Feb ${sy+11} tender onward ${input(null,P.stripeLongTermReturn??.08)}</label>
+   ${P.fiConfig?.enabled?`<p class="sg-note">New Stripe awards stop in ${P.fiConfig.transitionYear}.${P.fiConfig.portfolioReturn!=null?' Existing holdings then follow your portfolio return.':''}</p>`:''}
+  </section>`;
+}
+
 function renderStripeWorkspace(R){
   const sy=P.planStartYear||2026,ey=P.planEndYear||2058,c={...StripeGrants.setup(P),...P.stripeGrants};
   const esc=s=>String(s).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
   let h=stripeWorkspaceNav();
   if(stripeWorkspace==='matrix'){
-    document.getElementById('chartArea').innerHTML=`<div class="sg-workspace">${h}${stripeMatrixHtml(R)}</div>`;
+    stripeMount(h+stripeMatrixHtml(R));
     return;
   }
-  h+=`<header class="ui-head"><div><span class="ui-eyebrow">STRIPE EQUITY</span><h2>${stripeWorkspace==='income'?'Your compensation. Your assumptions.':stripeWorkspace==='assumptions'?'How Stripe equity is held and sold.':'The valuation behind the plan.'}</h2></div></header>`;
+  h+=`<header class="ui-head"><div><span class="ui-eyebrow">STRIPE EQUITY</span><h2>${stripeWorkspace==='income'?'Your compensation. Your assumptions.':stripeWorkspace==='assumptions'?'Stripe equity assumptions':'February tender valuations'}</h2></div></header>`;
   if(stripeWorkspace==='assumptions'){
-    // The controls that used to sit in the Inputs panel: starting balance, when it was observed,
-    // vest withholding, the return path, and how much of each vest is sold. One definition, here.
-    h+=`<section class="sc sg-assume">${embedControls('stripe')}</section>`;
+    h+=stripeTenderHtml(R,c);
+    h+=`<section class="sc sg-assume"><h3>Opening balance, withholding & sales</h3>${embedControls('stripe')}</section>`;
   }else if(stripeWorkspace==='income'){
     h+=normCompensationHtml();
     h+=`<section class="sc sg-assume"><h3>Growth, 401(k) and benefits</h3>${embedControls('norm')}</section>`;
@@ -218,7 +322,7 @@ function renderStripeWorkspace(R){
       const shown=v==null?'':STRIPE_BILLIONS.includes(key)?v/1e9:v;
       return `<label class="sg-field"><span>${label}</span><input id="sg-grant-${key}" type="number" min="0" step="any" value="${shown}" onchange="stripeGrantSet('${key}',this.value)"></label>`;
     };
-    h+=`<section class="sc"><h3>Company valuation</h3><div class="sg-fields">${field('Reference valuation ($B)','referenceValuation',c.referenceValuation)}${field('Reference February year','priceYear',c.priceYear)}${field('Valuation ceiling ($B, optional)','valuationCeiling',c.valuationCeiling)}</div><p class="sg-note">Growth for 2026 appears at the February 2027 tender, and so on. Holdings follow the same price path; compensation remains your manual estimate. With no dilution, valuation and share price grow proportionally.</p>${c.dilutionRate>0?`<p class="sg-note">Your existing ${(c.dilutionRate*100).toFixed(1)}% annual dilution assumption is preserved.</p>`:''}</section>`;
+    h+=`<section class="sc"><h3>Company valuation</h3><div class="sg-fields">${field('Reference valuation ($B)','referenceValuation',c.referenceValuation)}${field('Reference February year','priceYear',c.priceYear)}${field('Valuation ceiling ($B, optional)','valuationCeiling',c.valuationCeiling)}</div><p class="sg-note">Each point is a February tender. Growth from Feb ${sy} to Feb ${sy+1} sets the Feb ${sy+1} valuation. May ${sy+1} uses that tender’s share price unless you have a recorded grant price. <button class="sg-jump" onclick="stripeWorkspaceSet('assumptions')">View the share calculation ↗</button></p>${c.dilutionRate>0?`<p class="sg-note">Your existing ${(c.dilutionRate*100).toFixed(1)}% annual dilution assumption is preserved.</p>`:''}</section>`;
     if(c.referenceValuation>0){
       const candidates=[{name:'Current plan',p:P},...scenarios.map(s=>({name:s.name||'Saved scenario',p:scenarioPlan(s.params)}))];
       const paths=candidates.map(x=>({...x,prices:StripeGrants.pricePath({...x.p,stripeGrants:{...c,...x.p.stripeGrants}},sy,ey)}));
@@ -228,12 +332,12 @@ function renderStripeWorkspace(R){
       const bn=v=>!(v>0)?'$0':v>=1e9?'$'+Math.round(v/1e9).toLocaleString('en-US')+'B'
         :v>=1e6?'$'+Math.round(v/1e6).toLocaleString('en-US')+'M'
         :'$'+Math.round(v).toLocaleString('en-US');
-      h+=stripeGrantChart(Object.values(paths[0].prices).filter(p=>p.year>=sy&&p.year<=ey).map(p=>({year:p.year,value:p.valuation})),'Company valuation · current scenario',bn);
+      h+=stripeGrantChart(Object.values(paths[0].prices).filter(p=>p.year>=sy&&p.year<=ey).map(p=>({year:p.year,value:p.valuation})),'February valuation · current scenario',bn);
       h+=`<details class="sc polish-fold refine-fold"><summary>Year-by-year scenario values</summary><div class="sg-table-wrap"><table><thead><tr><th>February</th>${paths.map(x=>`<th>${esc(x.name)}</th>`).join('')}</tr></thead><tbody>${Array.from({length:ey-sy+1},(_,i)=>`<tr><th scope="row">${sy+i}</th>${paths.map(x=>`<td>${bn(x.prices[sy+i].valuation)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
     }else h+=`<section class="sc"><p>Enter a reference company valuation to see its projected value each year and compare your saved scenarios.</p></section>`;
-    h+=`<details class="sc polish-fold"><summary>Edit growth assumptions · selected scenario</summary><div class="sg-fields">${Array.from({length:10},(_,i)=>`<label class="sg-field"><span>${sy+i} growth → Feb ${sy+i+1}</span><input type="number" min="-99" max="300" step="1" value="${((P['stripeRetY'+i]??.08)*100).toFixed(1)}" onchange="U('stripeRetY${i}',Number(this.value)/100)"></label>`).join('')}<label class="sg-field"><span>Long-term growth %</span><input type="number" min="-99" max="100" value="${((P.stripeLongTermReturn??.08)*100).toFixed(1)}" onchange="U('stripeLongTermReturn',Number(this.value)/100)"></label>${field('Annual dilution (0.01 = 1%)','dilutionRate',c.dilutionRate)}</div></details>`;
+    h+=`<details class="sc polish-fold" id="sg-growth-editor"><summary>Edit February tender growth · selected scenario</summary><div class="sg-fields">${Array.from({length:10},(_,i)=>`<label class="sg-field"><span>Feb ${sy+i+1} tender growth %</span><input type="number" min="-99" max="300" step="any" value="${((P['stripeRetY'+i]??.08)*100).toFixed(1)}" data-key="stripeRetY${i}" data-year="${sy+i+1}" onchange="stripeTenderChange(this)"></label>`).join('')}<label class="sg-field"><span>Feb ${sy+11} onward %</span><input type="number" min="-99" max="100" step="any" value="${((P.stripeLongTermReturn??.08)*100).toFixed(1)}" data-key="stripeLongTermReturn" onchange="stripeTenderChange(this)"></label>${field('Annual dilution (0.01 = 1%)','dilutionRate',c.dilutionRate)}</div></details>`;
   }
-  document.getElementById('chartArea').innerHTML=`<div class="sg-workspace">${h}</div>`;
+  stripeMount(h);
 }
 function stripeGrantChart(points,label,format){
   const max=Math.max(1,...points.map(p=>p.value)),min=Math.min(0,...points.map(p=>p.value));

@@ -1094,8 +1094,8 @@ function toggleInflation(){inflationView=!inflationView;render();savePlannerStat
 // ═══ CSV EXPORT ═══
 function exportCSV(){
   const{R}=run(P);
-  const cols=['Year','Norm Cash','Norm Stripe Stock','Norm Total W2','Nancy Gross','Total Gross','Income & Payroll Tax (full year)','Eff Rate %','Modeled Fraction Of Year','Cash Available (modeled)','Cash Available (full year)','Housing','Home Upkeep','Living','Childcare','Tuition','One-Off Adjustment','Total Expenses (modeled)','Total Expenses (full year)','Net Flow (modeled)','Net Flow (full year)','Cash-Pay-Only Surplus','Cash Gap','Cash Gap (full year)','Income Gap','Total Cash Need','Stripe Vested','Stripe Sold For Cash','Stripe Retained','Stripe Held Shares Sold','Stripe Gains Tax','Stripe Appreciation','Stripe Equity','Portfolio Sold','Tax on Portfolio Sales','Liquid (ex-Stripe)','Home Equity','Net Worth','Stripe % of NW','401k','Investment Sales Tax','Tax on Retirement Distributions','Total Projected Tax'];
-  const rows=R.map(r=>[r.yr,r.normCash,r.normStock,r.normG,r.nancyG,r.gross,r.tax,(r.effRate*100).toFixed(2),r.stubFrac,r.inc,r.incFull,r.h,r.upkeep,r.liv,r.cc,r.tu,r.eAdj,r.totE,r.totEFull,r.flow,r.flowFull,r.surp,r.gap,r.gapFull,r.incGap,r.need,r.sNew,r.sSold,r.sRet,r.sHold,r.sGainTax,r.sAppr,r.sEnd,r.sold,r.txS,r.liq,r.eq,r.nw,(r.sPct*100).toFixed(1),r.k401,r.taxInvestment,r.taxRetirement,r.taxTotal]);
+  const cols=['Year','Norm Cash','Norm Stripe Stock','Norm Total W2','Nancy Gross','Total Gross','Income & Payroll Tax (full year)','Eff Rate %','Modeled Fraction Of Year','Cash Available (modeled)','Cash Available (full year)','Housing','Home Upkeep','Living','Childcare','Tuition','One-Off Adjustment','Total Expenses (modeled)','Total Expenses (full year)','Net Flow (modeled)','Net Flow (full year)','Cash-Pay-Only Surplus','Cash Gap','Cash Gap (full year)','Income Gap','Total Cash Need','Stripe Vested','Stripe Sold For Cash','Stripe Retained','Stripe Held Shares Sold','Stripe Gains Tax','Stripe Appreciation','Stripe Equity','Portfolio Sold','Tax on Portfolio Sales','Cash + taxable','Liquid assets (incl. vested Stripe)','Home Equity','Net Worth','Stripe % of NW','401k','Investment Sales Tax','Tax on Retirement Distributions','Total Projected Tax'];
+  const rows=R.map(r=>[r.yr,r.normCash,r.normStock,r.normG,r.nancyG,r.gross,r.tax,(r.effRate*100).toFixed(2),r.stubFrac,r.inc,r.incFull,r.h,r.upkeep,r.liv,r.cc,r.tu,r.eAdj,r.totE,r.totEFull,r.flow,r.flowFull,r.surp,r.gap,r.gapFull,r.incGap,r.need,r.sNew,r.sSold,r.sRet,r.sHold,r.sGainTax,r.sAppr,r.sEnd,r.sold,r.txS,r.liq,r.liquidAssets,r.eq,r.nw,(r.sPct*100).toFixed(1),r.k401,r.taxInvestment,r.taxRetirement,r.taxTotal]);
   const csv=[cols.join(','),...rows.map(r=>r.join(','))].join('\n');
   const blob=new Blob([csv],{type:'text/csv'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);
@@ -1106,10 +1106,10 @@ function exportCSV(){
 function printPDF(){
   const{R,tT,tTx,tS}=run(P);
   const last=R[R.length-1],r0=R[0];
-  const minL=R.reduce((a,b)=>b.liq<a.liq?b:a);
+  const minL=R.reduce((a,b)=>b.liquidAssets<a.liquidAssets?b:a);
   const defYrs=drawYears(R);
   const pur=P.housingMode==='rent'?null:R.find(r=>r.yr===P.homePurchaseYear);
-  const pliq=pur?pur.liq:0;
+  const pliq=pur?pur.liquidAssets:0;
   const today=PlannerTime.formatDate(new Date(),{year:'numeric',month:'long',day:'numeric'});
   const ey=P.planEndYear||2058;
   const planYears=ey-(P.planStartYear||2026);
@@ -1124,10 +1124,10 @@ function printPDF(){
   // KPIs
   const kpis=[
     {l:'Eff Tax Rate',v:`${(r0.effRate*100).toFixed(1)}%`,s:`${fmtF(r0.tax)} on ${fmtF(r0.gross)}`,c:'#bf6900'},
-    {l:`Post-Down Liquid (${P.homePurchaseYear})`,v:fmtK(pliq),s:`${P.downPctg}% down on ${fmtK(P.homePrice||0)}`,c:pliq>800000?'#1a8754':'#bf6900'},
+    {l:`Post-Down Liquid (${P.homePurchaseYear})`,v:fmtK(pliq),s:`${P.downPctg}% down on ${fmtK(P.homePrice||0)}`,c:'#123c32'},
     {l:'Total Tuition',v:fmtK(tT),s:`${P.numKids} kid${P.numKids!==1?'s':''}`,c:'#cd3d64'},
     {l:'Tax on Investment Sales',v:fmtK(R.reduce((n,r)=>n+r.taxInvestment,0)),s:'Estimated',c:'#cd3d64'},
-    {l:`Liquid Floor (${minL.yr})`,v:fmtK(minL.liq),s:`${defYrs} deficit yr${defYrs!==1?'s':''}`,c:minL.liq>(P.liquidReserveFloor??D.liquidReserveFloor)?'#1a8754':'#cd3d64'},
+    {l:`Liquid Floor (${minL.yr})`,v:fmtK(minL.liquidAssets),s:`${defYrs} deficit yr${defYrs!==1?'s':''}`,c:'#123c32'},
     {l:`Final NW (${last.yr})`,v:fmtK(last.nw),s:`+${fmtK(last.k401)} in 401k`,c:'#1a8754'},
     {l:'Total w/ 401k',v:fmtK(last.nw+last.k401),s:`over ${planYears} yrs`,c:'#0891b2'},
   ];
@@ -1158,7 +1158,7 @@ function printPDF(){
       <td>${fmt(r.totE)}</td>
       <td style="color:${surpColor};font-weight:600">${r.flow>=0?'+':'−'}${fmt(Math.abs(r.flow))}</td>
       <td>${r.tu>0?fmt(r.tu):'—'}</td>
-      <td style="color:var(--b)">${fmt(r.liq)}</td>
+      <td style="color:var(--b)">${fmt(r.liquidAssets)}</td>
       <td style="color:var(--link)">${r.sEnd>0?fmt(r.sEnd):'—'}</td>
       <td style="color:#1a8754;font-weight:600">${fmt(r.nw)}</td>
     </tr>`;
@@ -1167,7 +1167,7 @@ function printPDF(){
   // Scenario comparison (if any saved)
   let scenHtml='';
   if(scenarios.length>0){
-    const allRes=scenarios.map(s=>{const sRes=run(scenarioPlan(s.params));const sR=sRes.R;const sl=sR[sR.length-1];const sm=sR.reduce((a,b)=>b.liq<a.liq?b:a);return{name:s.name,color:s.color,finalNW:sl.nw,finalTotal:sl.nw+sl.k401,liqFloor:sm.liq,defYrs:sRes.drawYears};});
+    const allRes=scenarios.map(s=>{const sRes=run(scenarioPlan(s.params));const sR=sRes.R;const sl=sR[sR.length-1];const sm=sR.reduce((a,b)=>b.liquidAssets<a.liquidAssets?b:a);return{name:s.name,color:s.color,finalNW:sl.nw,finalTotal:sl.nw+sl.k401,liqFloor:sm.liquidAssets,defYrs:sRes.drawYears};});
     scenHtml=`
     <div style="page-break-before:always">
     <h2 style="font-size:13px;font-weight:600;color:#0a2540;margin:0 0 12px;border-bottom:1px solid #e6ebf1;padding-bottom:6px">Scenario Comparison</h2>
@@ -1184,7 +1184,7 @@ function printPDF(){
           <td style="padding:6px 8px;font-weight:600;border-bottom:1px solid #f0f4f8">★ Current Plan</td>
           <td style="text-align:right;padding:6px 8px;color:#1a8754;font-weight:600;border-bottom:1px solid #f0f4f8">${fmtK(last.nw)}</td>
           <td style="text-align:right;padding:6px 8px;color:#0891b2;font-weight:600;border-bottom:1px solid #f0f4f8">${fmtK(last.nw+last.k401)}</td>
-          <td style="text-align:right;padding:6px 8px;border-bottom:1px solid #f0f4f8">${fmtK(minL.liq)}</td>
+          <td style="text-align:right;padding:6px 8px;border-bottom:1px solid #f0f4f8">${fmtK(minL.liquidAssets)}</td>
           <td style="text-align:right;padding:6px 8px;border-bottom:1px solid #f0f4f8;color:${defYrs>0?'#cd3d64':'#1a8754'}">${defYrs}</td>
         </tr>
         ${allRes.map(s=>`<tr>
@@ -1262,7 +1262,7 @@ tr:hover td{background:#f6f9fc}
     <th>Norm cash</th><th>Stripe</th><th>Nancy</th><th>Gross</th>
     <th>Tax</th><th>Eff%</th><th>Cash avail</th>
     <th>Tot Exp</th><th>Net flow</th><th>Tuition</th>
-    <th>Liquid</th><th>Stripe eq</th><th>Net Worth</th>
+    <th>Liquid incl. Stripe</th><th>Of which Stripe</th><th>Net Worth</th>
   </tr></thead>
   <tbody>${tblRows}</tbody>
 </table>
@@ -1345,7 +1345,7 @@ function applyStripePreset(k){
   for(let i=0;i<10;i++)P['stripeRetY'+i]=v[i];
   P.stripeLongTermReturn=v[10];
   markDirty();buildControls();render();savePlannerState();
-  showToast('Applied the '+k+' return path — every year is still editable','blue');
+  showToast('Applied the '+k+' tender growth assumptions','blue');
 }
 function dismissSplitReview(){delete P.normSplitNeedsReview;buildControls();savePlannerState()}
 // Synced Stripe balance vs. the planning assumption. A synced value NEVER overwrites a
@@ -1513,22 +1513,15 @@ function buildControls(){
       style="width:100%;padding:6px 9px;border:1px solid var(--bd);border-radius:6px;background:var(--s1);color:var(--tx);font-family:'SF Mono',monospace;font-size:11px;outline:none"></div>`;
   stripeBody+=renderReclassifyRow();
   stripeBody+=`<div style="height:1px;background:var(--bd);margin:7px 0 5px"></div>`;
-  stripeBody+=`<div style="font-size:7.5px;color:var(--t3);margin-bottom:4px">Annual return assumptions — <em>yours to set, not a forecast</em></div>`;
-  stripeBody+=`<div style="display:flex;gap:3px;margin-bottom:6px">${
-    [['conservative','Conservative'],['base','Base'],['bull','Bull']].map(([k,l])=>
-      `<button onclick="applyStripePreset('${k}')" style="flex:1;font-size:8px;padding:4px 2px;border:1px solid var(--bd);border-radius:5px;background:var(--s2);color:var(--t2);font-family:inherit;cursor:pointer">${l}</button>`).join('')}</div>`;
-  for(let i=0;i<10;i++)stripeBody+=s(String(sy+i),'stripeRetY'+i,-.30,.60,.01,v=>(v*100).toFixed(0)+'%');
-  stripeBody+=s('Long-term ('+(sy+10)+'+)','stripeLongTermReturn',-.10,.30,.01,v=>(v*100).toFixed(0)+'%');
-  stripeBody+=`<div style="height:1px;background:var(--bd);margin:7px 0 5px"></div>`;
   stripeBody+=`<div style="font-size:7.5px;color:var(--t3);margin-bottom:4px">When stock vests, how much do you sell?</div>`;
   stripeBody+=`<select id="s_stripePolicy" onchange="USel('stripePolicy',this.value)" style="width:100%;padding:6px 8px;border:1px solid var(--bd);border-radius:6px;background:var(--s1);color:var(--tx);font-family:inherit;font-size:10px;outline:none;margin-bottom:5px">${
-    [['deficit','Cover cash deficit (default)'],['floor','Maintain a liquid floor'],['pct','Sell a fixed %'],['retain','Retain all'],['sell','Sell all at vest']]
+    [['deficit','Cover cash deficit (default)'],['floor','Maintain a cash + taxable floor'],['pct','Sell a fixed %'],['retain','Retain all'],['sell','Sell all at vest']]
       .map(([v,l])=>`<option value="${v}"${(P.stripePolicy||'deficit')===v?' selected':''}>${l}</option>`).join('')}</select>`;
   stripeBody+=`<div style="font-size:7.5px;color:var(--t3);line-height:1.5;margin-bottom:5px">${STRIPE_POLICY_HELP[P.stripePolicy||'deficit']}</div>`;
   if(P.stripePolicy==='pct')stripeBody+=s('Sell % of each vest','stripeSellPct',0,1,.05,v=>(v*100).toFixed(0)+'%');
   // $0 is a meaningful setting here, not a disabled state: it means drain the portfolio
   // entirely before touching held shares.
-  stripeBody+=s('Liquid reserve floor','liquidReserveFloor',0,2000000,50000,v=>v>0?fmtF(v):'None');
+  stripeBody+=s('Cash + taxable reserve floor','liquidReserveFloor',0,2000000,50000,v=>v>0?fmtF(v):'None');
   stripeBody+=`<div style="font-size:7.5px;color:var(--t3);line-height:1.5;margin-bottom:5px">If a year's vest can't close the gap, the portfolio is drawn down to here — and no further. Below the floor, Stripe shares you already hold are sold instead (which does realise capital gains on their appreciation).</div>`;
   bodies.stripe=stripeBody;
 
@@ -2269,7 +2262,7 @@ function renderPlanView({R,tT,tC,tTx,tS,dp,mm}){
     const hasOther=R.some(r=>(r.otherInc||0)>0);
     const cols=['Year','Norm cash','Norm stock','Norm total','Nancy','Gross',...(hasOther?['Retirement & SS']:[]),'Income & payroll tax','Investment sales tax',...(hasOther?['Retirement draw tax']:[]),'Total projected tax','Eff%',
       'Take-home','Expenses','Net income flow','Cash take-home','Net cash flow',
-      'Stripe sold','Stripe kept','Liquid','Stripe eq','Home eq',cockpitExRet?'NW ex-retirement':'Total net worth'];
+      'Stripe sold','Stripe kept','Liquid assets','Of which Stripe','Home eq',cockpitExRet?'NW ex-retirement':'Total net worth'];
     const FLOW_START=new Set(['Take-home','Cash take-home','Stripe sold']);
     // Every row is a WHOLE calendar year, the first one included. The engine still opens
     // partway through it — the months before the observation date are already in the opening
@@ -2311,7 +2304,7 @@ function renderPlanView({R,tT,tC,tTx,tS,dp,mm}){
         `<td style="color:${r.incFull-r.totEFull>=0?'var(--g)':'var(--a)'};font-weight:600" title="Cash take-home minus expenses. Negative is the shortfall the plan covers by selling vested Stripe.">${(r.incFull-r.totEFull>=0?'+':'−')+fmt(Math.abs(r.incFull-r.totEFull))}</td>`+
         `<td class="flow-start" style="color:var(--link)">${dash(r.sSold)}</td>`+
         `<td style="color:var(--link);font-weight:600">${dash(r.sRet)}</td>`+
-        `<td style="color:var(--b)">${fmt(r.liq)}</td>`+
+        `<td style="color:var(--b)">${fmt(r.liquidAssets)}</td>`+
         `<td style="color:var(--link);font-weight:600">${dash(r.sEnd)}</td>`+
         `<td style="color:var(--p)">${dash(r.eq)}</td>`+
         `<td style="color:var(--g);font-weight:600">${fmt(cpNw(r))}</td>`+
@@ -2373,18 +2366,18 @@ function renderPlanView({R,tT,tC,tTx,tS,dp,mm}){
     const ds=[
       {label:'Net worth ex-retirement'+(inflationView?' (real)':''),
        data:[startNwK-Math.round(Math.abs(Number(P.k401Start||0))/1000),...R.map(r=>deflK(r.nw,r.yr))],
-       borderColor:'#69e6d1',backgroundColor:_areaGrad('#69e6d1',.20,0),fill:true,tension:.35,
-       pointRadius:0,pointHoverRadius:5,pointBackgroundColor:'#69e6d1',pointBorderColor:'#fff',
+       borderColor:'#126550',backgroundColor:_areaGrad('#126550',.20,0),fill:true,tension:.35,
+       pointRadius:0,pointHoverRadius:5,pointBackgroundColor:'#126550',pointBorderColor:'#fff',
        borderWidth:2.5,borderCapStyle:'round'},
       {label:'Total net worth'+(inflationView?' (real)':''),
        data:[startNwK,...R.map(r=>deflK(r.netWorth,r.yr))],
-       borderColor:'#ffbf89',backgroundColor:'transparent',fill:false,tension:.35,
-       pointRadius:0,pointHoverRadius:5,pointBackgroundColor:'#ffbf89',pointBorderColor:'#fff',
+       borderColor:'#8f6931',backgroundColor:'transparent',fill:false,tension:.35,
+       pointRadius:0,pointHoverRadius:5,pointBackgroundColor:'#8f6931',pointBorderColor:'#fff',
        borderWidth:2,borderCapStyle:'round'},
       {label:'Home equity'+(inflationView?' (real)':''),
        data:[0,...R.map(r=>deflK(r.eq,r.yr))],
-       borderColor:'#94aefb',fill:false,tension:.35,pointRadius:0,pointHoverRadius:5,
-       pointBackgroundColor:'#94aefb',pointBorderColor:'#fff',borderWidth:1.5,borderDash:[4,3]},
+       borderColor:'#477899',fill:false,tension:.35,pointRadius:0,pointHoverRadius:5,
+       pointBackgroundColor:'#477899',pointBorderColor:'#fff',borderWidth:1.5,borderDash:[4,3]},
     ];
     if(_stressMode){
       const bear=run({...P,investReturn:Math.max(.02,P.investReturn-.02),expenseInflation:Math.min(.06,P.expenseInflation+.01)});
@@ -2661,7 +2654,7 @@ function renderStripeTab(R,P){
   }
 
   // ── Auditable year-by-year ledger ──
-  h+=`<details class="polish-fold refine-fold"><summary>Annual equity ledger · ${sy}–${last.yr}</summary><div class="tw"><table><thead><tr>${['Year','Beginning','New equity','Vest sold','Held sold','Gains tax','Appreciation','Ending','% of NW','Return'].map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${
+  h+=`<details class="polish-fold refine-fold"><summary>Annual equity ledger · ${sy}–${last.yr}</summary><div class="tw"><table><thead><tr>${['Year','Beginning','New equity','Vest sold','Held sold','Gains tax','Appreciation','Ending','% of NW','Return applied'].map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${
     R.map(r=>`<tr style="background:${r.yr===yr?'rgba(103,114,229,.07)':''}">
       <td style="font-weight:700;color:var(--tx)">${r.yr}</td>
       <td>${fmt(r.sBeg)}</td>
@@ -2672,11 +2665,11 @@ function renderStripeTab(R,P){
       <td style="color:${r.sAppr>=0?'var(--g)':'var(--r)'}">${r.sAppr>=0?'+':'−'}${fmt(Math.abs(r.sAppr))}</td>
       <td style="color:${V};font-weight:600">${fmt(r.sEnd)}</td>
       <td>${(r.sPct*100).toFixed(0)}%</td>
-      <td style="color:var(--t3)">${(r.sRate*100).toFixed(0)}%</td>
+      <td style="color:var(--t3)">${r.yr===sy&&!r.sMarked?'—':(r.sMarked*100).toFixed(1)+'%'}</td>
     </tr>`).join('')}</tbody></table></div></details>`;
 
   ca.innerHTML=h;
-  document.getElementById('summaries').innerHTML=`<details class="polish-fold refine-fold"><summary>Vesting, tax & valuation assumptions</summary><p>Manual stock compensation is gross value at vesting. Withholding and sales reduce the stock retained; the remainder enters your holdings once. Stripe growth is marked at the following February tender. Diversified investments use their separate return assumption.</p></details>`;
+  document.getElementById('summaries').innerHTML=`<details class="polish-fold refine-fold"><summary>Vesting, tax & valuation assumptions</summary><p>Manual stock compensation is gross value at vesting. Withholding and sales reduce the stock retained; the remainder enters your holdings once. Each row shows the return applied that February. The plan carries that price through December. The matrix separately models growth after February. Diversified investments use their separate return assumption.</p></details>`;
 }
 
 // Actual synced Stripe balance vs. the plan's assumption. Synced values are shown, never
@@ -2686,7 +2679,7 @@ function renderStripeTab(R,P){
 // brokerage account. The plan now splits that same money into a diversified pool and a
 // Stripe pool, so the like-for-like plan figure is the two added back together. Comparing
 // against r.liq alone would show the household as wildly ahead of plan.
-function planLiquidComparable(r){return (r?r.liq:0)+(r?r.sEnd:0)}
+function planLiquidComparable(r){return r?.liquidAssets??((r?.liq||0)+(r?.sEnd||0))}
 
 // Shared donut builder. The portfolio already had one hand-rolled doughnut; every pie added
 // since routes through here so legends, tooltips and in-slice labels stay consistent.
@@ -4105,7 +4098,7 @@ function budgetTuitionHtml(R,P){
   const both=wins.length>=2?Math.max(0,Math.min(...wins.map(w=>w.to))-Math.max(...wins.map(w=>w.from))+1):0;
   const tile=(k,v,sub,col)=>`<div class="ps-tile"><span>${k}</span><strong style="${col?`color:${col}`:''}">${v}</strong><small>${sub}</small></div>`;
   return `<section class="cp-card bd-tuition"><div class="ps-head"><div><h3>Why the plan draws down: tuition</h3>
-    <p>${first.yr}–${last.yr}, ${span} years, ${fmt(total)} in all (inflated). Heaviest in ${peak.yr}, when it is ${fmt(peak.tu)} against ${fmt(peak.liq)} of liquid assets.</p></div></div>
+    <p>${first.yr}–${last.yr}, ${span} years, ${fmt(total)} in all (inflated). Heaviest in ${peak.yr}, when it is ${fmt(peak.tu)} against ${fmt(peak.liquidAssets)} of liquid assets including vested Stripe.</p></div></div>
     <div class="bd-load" role="group" aria-label="Tuition each year; choose a year to look at it in the budget">${R.map(r=>{
       const inSchool=wins.filter(w=>r.yr>=w.from&&r.yr<=w.to).length,here=r.yr===(_budgetYear??PlannerTime.year());
       return `<button type="button" onclick="budgetYearSet(${r.yr})" aria-label="${r.yr}: ${fmt(r.tu)} tuition" aria-pressed="${here}" title="${r.yr}: ${fmt(r.tu)}${inSchool?` · ${inSchool} in school`:''} — click to budget this year" class="${inSchool>=2?'two':''}${here?' on':''}"><i style="height:${peak.tu>0?Math.max(r.tu>0?3:0,r.tu/peak.tu*100).toFixed(1):0}%"></i></button>`}).join('')}</div>
@@ -5089,7 +5082,7 @@ function renderRentBuyTab(R,P,host){
     ${row(`Housing, ${f.tenOn}`,fmt(f.housingTen.rent),fmt(f.housingTen.buy))}
     ${row(`Housing, total to ${horizon}`,money(f.housingTotal.rent),money(f.housingTotal.buy))}
     ${row(`Home upkeep, total to ${horizon}`,'—',money(f.upkeepTotal))}
-    ${row('Lowest liquid balance',`${money(f.lowestLiquid.rent.liq)} <span style="color:var(--t3)">${f.lowestLiquid.rent.yr}</span>`,`${money(f.lowestLiquid.buy.liq)} <span style="color:var(--t3)">${f.lowestLiquid.buy.yr}</span>`)}
+    ${row('Lowest cash + taxable balance',`${money(f.lowestLiquid.rent.liq)} <span style="color:var(--t3)">${f.lowestLiquid.rent.yr}</span>`,`${money(f.lowestLiquid.buy.liq)} <span style="color:var(--t3)">${f.lowestLiquid.buy.yr}</span>`)}
     ${row('Years selling assets to cover costs',String(f.drawYears.rent||0),String(f.drawYears.buy||0))}
     </tbody></table></div>`;
 
@@ -5566,8 +5559,8 @@ function renderAnnualStress(R,P){
     <label>First stress year <input aria-label="First annual stress year" type="number" min="${min}" max="${max}" value="${start}" onchange="_annualStressYear=Number(this.value);render()"></label>
     <button class="ui-btn" onclick="_annualStressYear=${Math.max(min,peak)};render()">Test peak spending year · ${peak}</button>
     <p>Norm’s cash pay and new stock compensation stop for one calendar year. Stripe sales, including elective cash-outs, stop for two years. Non-housing spending inflation rises by 2 percentage points for three years, and the resulting higher prices persist. Nancy’s income and housing choices stay as modeled. The combined row applies all three.</p>
-    <div style="overflow:auto"><table><thead><tr><th>Annual stress</th><th>Lowest liquid</th><th>Below reserve floor</th><th>Unfunded year</th><th>Stripe sales · first 3 years</th><th>Final wealth vs case</th></tr></thead><tbody>${results.map(x=>`<tr><td>${advEscape(x.name)}</td><td>${fmtF(x.low)} · ${x.lowYear}</td><td>${x.breachYear??'None'}</td><td>${x.unfundedYear??'None'}</td><td>${fmtF(x.stripeSales)}</td><td>${fmtF(x.finalNetWorth-baseline.finalNetWorth)}</td></tr>`).join('')}</tbody></table></div>
-    <p>Liquid means cash plus taxable investments, excluding Stripe, home equity and retirement. Sales are gross, before capital-gains tax. These are deterministic annual tests, not probabilities; savings fund gaps when Stripe cannot be sold. Your saved cases and master budget are unchanged.</p></section>`;
+    <div style="overflow:auto"><table><thead><tr><th>Annual stress</th><th>Lowest cash + taxable</th><th>Below reserve floor</th><th>Unfunded year</th><th>Stripe sales · first 3 years</th><th>Final wealth vs case</th></tr></thead><tbody>${results.map(x=>`<tr><td>${advEscape(x.name)}</td><td>${fmtF(x.low)} · ${x.lowYear}</td><td>${x.breachYear??'None'}</td><td>${x.unfundedYear??'None'}</td><td>${fmtF(x.stripeSales)}</td><td>${fmtF(x.finalNetWorth-baseline.finalNetWorth)}</td></tr>`).join('')}</tbody></table></div>
+    <p>This reserve check uses cash and taxable investments after modeled Stripe sales. Sales are gross, before capital-gains tax. These are deterministic annual tests, not probabilities; savings fund gaps when Stripe cannot be sold. Your saved cases and master budget are unchanged.</p></section>`;
 }
 
 let _slHost=null;
@@ -5810,7 +5803,7 @@ function runGoalsRiskAnalysis(){
         ${stat('Geo. return',geomPct+'%','compounded/yr','var(--b)')}
       </div>
       <div class="pf-quad">
-        ${stat('Liquid floor (P10)',fmt(mc.liqFloorP10),'lowest liquid, bad case',floorCol)}
+        ${stat('Cash + taxable low (P10)',fmt(mc.liqFloorP10),'lowest cash + taxable, bad case',floorCol)}
         ${stat('Cash-crunch risk',ruin.toFixed(0)+'%',ruin<5?'very unlikely':ruin<15?'watch closely':'elevated',ruinCol)}
         ${dpFail!=null?stat('Closing-cash gap',dpFail.toFixed(0)+'%',`prior-year liquid savings below ${P.homePurchaseYear} cash to close; excludes Stripe sales`,dpCol):stat('Down-payment risk','—','no purchase set','var(--t3)')}
         ${stat('Volatility',Math.round((mc.vol)*100)+'%','annual std dev','var(--t3)')}
@@ -5840,12 +5833,12 @@ function renderCompareTab(R,P){
     {label:'Final retirement balance',get:(r,p)=>r.R[r.R.length-1].k401,fmt:fmt,b:1},
     {label:'Final net worth · total',get:(r,p)=>r.R[r.R.length-1].netWorth,fmt:fmt,b:1},
     {sep:true,label:'Risk'},
-    {label:'Liquid Floor',get:(r,p)=>Math.min(...r.R.map(x=>x.liq)),fmt:fmt,b:1},
+    {label:'Lowest liquid assets incl. Stripe',get:(r,p)=>Math.min(...r.R.map(x=>x.liquidAssets)),fmt:fmt,b:1},
     {label:'Years Drawing On Savings',get:(r,p)=>r.drawYears,fmt:n=>n+' yrs',b:-1},
     {label:'Lowest annual cash margin',get:r=>Math.min(...r.R.map(x=>x.incFull-x.totEFull)),fmt:fmt,b:1},
     {label:'Lowest annual flow incl. stock',get:r=>Math.min(...r.R.map(x=>x.flowFull)),fmt:fmt,b:1},
     {sep:true,label:'Milestones'},
-    {label:'Liquid After Home Purchase',get:(r,p)=>{if(p.housingMode==='rent')return null;const row=r.R.find(x=>x.yr===p.homePurchaseYear);return row?row.liq:null},fmt:v=>v===null?'N/A':fmt(v),b:1},
+    {label:'Liquid After Home Purchase',get:(r,p)=>{if(p.housingMode==='rent')return null;const row=r.R.find(x=>x.yr===p.homePurchaseYear);return row?row.liquidAssets:null},fmt:v=>v===null?'N/A':fmt(v),b:1},
     {label:'Total Tuition',get:(r,p)=>r.tT,fmt:fmt,b:-1},
     {label:'Tax on Investment Sales',get:r=>r.R.reduce((n,y)=>n+y.taxInvestment,0),fmt:fmt,b:-1},
     {sep:true,label:'Year 1'},
@@ -6456,7 +6449,7 @@ function _renderStory(){
     <div class="story-spark">${spark}</div>
     <div class="story-stats">
       <div><div class="story-stat-l">Net worth<small>ex-retirement &amp; home</small></div><div class="story-stat-v">${fmt(m.row.nwExRetHome)}</div></div>
-      <div><div class="story-stat-l">Liquid</div><div class="story-stat-v">${fmt(m.row.liq)}</div></div>
+      <div><div class="story-stat-l">Liquid</div><div class="story-stat-v">${fmt(m.row.liquidAssets)}</div></div>
     </div>
   </div>`;
   if(dots)dots.innerHTML=milestones.map((_,i)=>`<span class="story-dot ${i===idx?'active':''}" onclick="_storyState.idx=${i};_renderStory()"></span>`).join('');
@@ -6611,8 +6604,8 @@ STRIPE EQUITY — a SEPARATE pool from the diversified portfolio. Never conflate
 • Retention policy: ${P.stripePolicy||'deficit'} — ${STRIPE_POLICY_HELP[P.stripePolicy||'deficit']}  [key: stripePolicy, one of: deficit | floor | pct | retain | sell]
 • Liquid reserve floor: ${fmt(P.liquidReserveFloor??D.liquidReserveFloor)}  [key: liquidReserveFloor]. Funding order for any year the vest can't cover: sell this year's vest → draw the diversified portfolio down to this floor and NO further → sell Stripe shares he already holds (which DOES realise capital gains on appreciation above basis) → only if all three are exhausted does the portfolio go below the floor.
 ${P.stripePolicy==='pct'?`• Fixed sell share: ${((P.stripeSellPct??.3)*100).toFixed(0)}%  [key: stripeSellPct]`:''}
-• Stripe return path ${planSY}-${planSY+9}: ${Array.from({length:10},(_,i)=>((P['stripeRetY'+i]??.08)*100).toFixed(0)+'%').join(' · ')}  [keys: stripeRetY0 .. stripeRetY9]
-• Long-term Stripe return beyond ${planSY+10}: ${((P.stripeLongTermReturn??.08)*100).toFixed(0)}%  [key: stripeLongTermReturn]
+• Stripe growth from the prior tender, by February tender year ${planSY+1}–${planSY+10}: ${Array.from({length:10},(_,i)=>((P['stripeRetY'+i]??.08)*100).toFixed(0)+'%').join(' · ')}  [keys: stripeRetY0 .. stripeRetY9]
+• Long-term Stripe tender growth from February ${planSY+11}: ${((P.stripeLongTermReturn??.08)*100).toFixed(0)}%  [key: stripeLongTermReturn]
 • ${planSY} — vested ${fmt(y26.sNew)}, sold ${fmt(y26.sSold)} for cash, retained ${fmt(y26.sRet)}; ends the year at ${fmt(y26.sEnd)}
 • ${y58.yr} — Stripe equity ${fmt(y58.sEnd)}, which is ${(y58.sPct*100).toFixed(0)}% of net worth
 • Lifetime: ${fmt(totS.tSNew)} vested · ${fmt(totS.tSSold)} sold for cash · ${fmt(totS.tSRet)} retained · ${fmt(totS.stripeAppr)} cumulative appreciation above basis
@@ -6625,7 +6618,7 @@ HOME PURCHASE PLAN
 • Down payment: ${fmt(P.homePrice*P.downPctg/100)}
 • Mortgage: ${fmt(P.homePrice-P.homePrice*P.downPctg/100)} @ ${P.mortgageRate}% (30yr)
 • Property tax: ${(locationPropertyRate(P,P.homePurchaseYear)*100).toFixed(2)}% of home value (~${fmt(Math.round(locationPropertyRate(P,P.homePurchaseYear)*P.homePrice))}/yr at purchase, grows with appreciation)
-• ${y30.yr} liquid after purchase: ${fmt(y30.liq)}
+• ${y30.yr} liquid after purchase: ${fmt(y30.liquidAssets)}
 • ${y30.yr} effective tax rate: ${(y30.effRate*100).toFixed(1)}% (mortgage interest deduction helps)
 
 KIDS & TUITION

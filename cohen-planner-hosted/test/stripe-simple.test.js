@@ -53,7 +53,7 @@ describe('Stripe valuation matrix',()=>{
   expect(m.years.map(row=>row.year)).toEqual(Array.from({length:10},(_,i)=>2027+i));
   const first=m.years[0].cells[0];
   const opening=600+150*.75*.25;
-  expect(first.mayPrice).toBeCloseTo(100*1.1**(1+4/12),8);
+  expect(first.mayPrice).toBeCloseTo(100*1.1,8);
   expect(first.grossShares).toBeCloseTo(15000/first.mayPrice,8);
   expect(first.shares).toBeCloseTo(opening+first.grossShares*.75,8);
   expect(first.value).toBeCloseTo(first.shares*100*1.1**(1+11/12),8);
@@ -80,7 +80,7 @@ describe('Stripe valuation matrix',()=>{
   p.stripeGrants={...p.stripeGrants,dilutionRate:.05,valuationCeiling:160e9,prices:{2027:{tender:999,grant:999,valuation:999e9}}};
   const cell=G.valuationMatrix(p,rows,2027,0).years[0].cells[2];
   expect(cell.yearEndValuation).toBeCloseTo(160e9*1.2**(1+11/12),3);
-  expect(cell.mayPrice).toBeCloseTo(100*(1.2/1.05)**(1+4/12),8);
+  expect(cell.mayPrice).toBeCloseTo(100*(1.2/1.05),8);
  });
 });
 
@@ -176,5 +176,44 @@ describe('simple Stripe UI',()=>{
 
  it('has an explicit empty state and no fabricated valuation',()=>{
   const w=workspace();w.ctx.P.stripeGrants.referenceValuation=null;w.call("stripeWorkspaceSet('prices')");expect(w.elements.chartArea.innerHTML).toContain('Enter a reference company valuation');expect(w.elements.chartArea.innerHTML).not.toContain('<figure');
+ });
+});
+
+describe('Tender calendar and available wealth',()=>{
+ it('uses February to size the May grant and keeps the December estimate separate',()=>{
+  const p=PM.migrateP(plan());
+  p.stripeRetY0=.25;p.stripeRetY1=.6;
+  const {plans}=G.tenderSchedule(p,[{yr:2027,sGross:125000,sVestRate:.4,sEnd:500000}]);
+  expect(plans[0]).toMatchObject({year:2027,rate:.25,valuation:200e9,tender:125,may:125,gross:1000,net:600});
+  const cell=G.valuationMatrix(p,[{yr:2027,sGross:125000,sVestRate:.4}],2027,0).years[0].cells[3];
+  expect(cell.mayPrice).toBe(125);
+  expect(cell.tenderValuation).toBe(200e9);
+  expect(cell.yearEndPrice).toBeGreaterThan(cell.mayPrice);
+ });
+ it('uses recorded May prices and keeps the tender calendar aligned in a rolled plan',()=>{
+  const p=PM.migrateP(plan());
+  p.stripeGrants.prices={2027:{grant:120}};
+  const r=G.tenderSchedule(p,[{yr:2027,sGross:12000}]).plans[0];
+  expect(r.may).toBe(120);
+  expect(r.gross).toBe(100);
+  const q=PM.rollForwardParams(p);
+  expect(G.tenderSchedule(q,M.run(q).R).plans[0]).toMatchObject({year:2028,rate:p.stripeRetY1});
+ });
+ it('leaves share counts blank when the tender is a relative index',()=>{
+  const p=PM.migrateP(plan());
+  p.stripeGrants.referenceTender=1;
+  const row={yr:2027,sGross:12000,sVestRate:.3};
+  expect(G.tenderSchedule(p,[row]).plans[0].gross).toBeNull();
+  p.stripeGrants.matrixSharePrice={price:100,year:2026};
+  expect(G.tenderSchedule(p,[row]).plans[0].may).toBeCloseTo(115);
+ });
+ it('counts vested Stripe once before and after sales while excluding retirement and private assets',()=>{
+  for(const stripePolicy of ['retain','sell','deficit']){
+   const p={...PM.migrateP(plan()),startingStripeEquity:500000,otherAssets:50000,stripePolicy};
+   for(const r of M.run(p).R){
+    expect(r.liquidAssets).toBe(r.liq+r.sEnd);
+    expect(r.nw).toBe(r.liquidAssets+r.otherAssets-r.otherDebt+r.eq);
+   }
+  }
  });
 });

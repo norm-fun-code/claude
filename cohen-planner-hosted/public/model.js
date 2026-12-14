@@ -312,7 +312,8 @@ function optimisticVestingFactor(p,yr){
   if(!p.optimisticVestShare||yr<=Number(p.optimisticStockActualThrough??2026))return 1;
   const path=p._optimisticPricePath||grantEngine.pricePath({...p,stripeGrants:p.stripeGrants||{}},yr-2,yr+1);
   const priceAt=(year,fraction)=>path[year].tender*(path[year+1].tender/path[year].tender)**fraction;
-  const grant=y=>Number(p.stripeGrants?.prices?.[y]?.grant)>0?path[y].grant:priceAt(y,4/12);
+  // May uses February's tender unless the grant itself has a recorded price.
+  const grant=y=>path[y].grant;
   let peg=0;
   for(let q=1;q<=4;q++){
     const vest=Number(p.stripeGrants?.prices?.[yr]?.vestFMV?.[q-1])>0?path[yr].vestFMV[q-1]:priceAt(yr,q/4);
@@ -1289,6 +1290,9 @@ function run(p,rets,compiledGrants){
       // left is the money that is actually yours to move — the diversified pool and vested
       // Stripe, less what you owe. Defined here rather than assembled at each call site,
       // because every net-worth figure this app got wrong got wrong by being assembled.
+      // Reporting balance. Funding and taxes still draw from the separate
+      // cash/taxable and vested share ledgers, each exactly once.
+      liquidAssets:Math.round(liq)+Math.round(stripeEnd),
       nwExRetHome:Math.round(liq)+Math.round(stripeEnd)+Math.round(otherAssets)-Math.round(otherDebt),
       otherAssets:Math.round(otherAssets),
       otherDebt:Math.round(otherDebt),

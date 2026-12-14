@@ -85,7 +85,7 @@ function renderCockpit(R){
   const obsRetirement=Number(s&&s.byClass&&s.byClass.retirement?s.byClass.retirement.total:0)||0;
   const obsNw=available?(cockpitExRet?s.netWorth-obsRetirement:s.netWorth):null;
   const current=R.find(r=>r.yr===PlannerTime.year())||R[0];
-  const end=R[R.length-1],floor=R.reduce((a,b)=>a.liq<b.liq?a:b);
+  const end=R[R.length-1],floor=R.reduce((a,b)=>a.liquidAssets<=b.liquidAssets?a:b);
   const selected=R.find(r=>r.yr===cockpitYear)||current;cockpitYear=selected.yr;
   // The question is "where am I today versus the end of the year", so today is the OBSERVED
   // balance — the hero directly above — not the plan's opening.
@@ -184,7 +184,7 @@ function renderCockpit(R){
     </section>
     </section>
 
-    <section class="cp-card" aria-label="Cash runway and required Stripe sales"><div class="cp-metrics">${metric('Liquid runway · no income',cash.runwayMonths===null?'—':cash.runwayMonths.toFixed(1)+' months','Cash + taxable ÷ modeled monthly spending · no investment growth','overview')}${metric(`${current.yr} projected Stripe sales`,money(cash.stripeGrossSales),`Gross sales ${cash.periodMonths<12?'for the remaining year':'for the year'} · funding needs and chosen policy`,'stripe')}</div><p>Cash margin uses whole-year pay and spending divided by 12. Runway assumes all income stops; taxable investments can fluctuate. Retirement and private stock are excluded.</p></section>
+    <section class="cp-card" aria-label="Cash runway and required Stripe sales"><div class="cp-metrics">${metric('Cash + taxable runway · no income',cash.runwayMonths===null?'—':cash.runwayMonths.toFixed(1)+' months','Cash + taxable ÷ modeled monthly spending · no investment growth','overview')}${metric(`${current.yr} projected Stripe sales`,money(cash.stripeGrossSales),`Gross sales ${cash.periodMonths<12?'for the remaining year':'for the year'} · funding needs and chosen policy`,'stripe')}</div><p>Cash margin uses whole-year pay and spending divided by 12. Runway assumes all income stops; taxable investments can fluctuate. Retirement and private stock are excluded.</p></section>
     <div class="cp-workspace"><div class="cp-main-column">
       <section class="cp-register" data-tense="ahead">
         <div class="cp-register-head">
@@ -219,7 +219,7 @@ function renderCockpit(R){
       <button onclick="cockpitQuestion('What are the three most consequential decisions in my current plan? Show the evidence, source dates, uncertainty and what would change your recommendation.')">What deserves my attention? ↗</button>
 </section>
       </section>
-      <div class="cp-floor"><span>Lowest projected liquid investments</span><strong>${money(floor.liq)} <small>in ${floor.yr}</small></strong><button onclick="cockpitGo('home')">Explore the pressure point →</button></div>
+      <div class="cp-floor"><span>Lowest liquid assets incl. Stripe</span><strong>${money(floor.liquidAssets)} <small>in ${floor.yr}</small></strong><button onclick="cockpitGo('home')">Explore the pressure point →</button></div>
     </aside></div></div>`;
   cockpitDrawChart(R,P,selected.yr);
   cockpitSelectYear(selected.yr);
@@ -249,7 +249,7 @@ function cockpitMilestones(R,P){
   const reserve=Number(P&&(P.liquidReserveFloor??P.stripeLiquidFloor));
   const floor=R.reduce((a,b)=>b.liq<a.liq?b:a);
   const breaches=Number.isFinite(reserve)&&floor.liq<reserve-1;
-  if(breaches)pins.unshift({yr:floor.yr,label:'Liquid low point',kind:'risk'});
+  if(breaches)pins.unshift({yr:floor.yr,label:'Cash + taxable low point',kind:'risk'});
 
   // One pin per year: several events in the same year become one marker, counted. The
   // risk pin is unshifted above so it claims its year rather than being absorbed.

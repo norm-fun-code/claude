@@ -7,7 +7,7 @@ const require=createRequire(import.meta.url);
 const M=require('../public/model.js');
 const read=file=>fs.readFileSync(new URL('../public/'+file,import.meta.url),'utf8');
 const defaults=vm.runInNewContext('('+read('index.html').match(/const D=(\{[\s\S]*?\n\});/)[1]+')');
-const {annualData,trial}=vm.runInNewContext(read('astra.js')+';Astra',{
+const {annualData,trial,shares}=vm.runInNewContext(read('astra.js')+';Astra',{
  UI:{escapeHtml:String},matchMedia:()=>({matches:true}),PlannerBudget:require('../public/budget.js')
 });
 const rows=[{yr:2026,totEFull:12000},{yr:2027,totEFull:24000}];
@@ -70,5 +70,17 @@ describe('Parallel plan',()=>{
   expect(p).toMatchObject({investReturn:.05,homePrice:1800000});
   expect(p.headroomShift).toBeUndefined();
   expect(M.run(p).R.at(-1).netWorth).not.toBe(M.run(defaults).R.at(-1).netWorth);
+ });
+});
+
+describe('Portfolio and spending proportions',()=>{
+ it('rescales the same balances when retirement is included',()=>{
+  expect(shares([600,200,0])).toEqual([.75,.25,0]);
+  expect(shares([600,200,200])).toEqual([.6,.2,.2]);
+ });
+ it('omits the bar when a percentage would misrepresent a balance',()=>{
+  for(const values of [[0,0,0],[100,-10,50],[500,undefined,0],[NaN,20,10]]){
+   expect(shares(values)).toBeNull();
+  }
  });
 });

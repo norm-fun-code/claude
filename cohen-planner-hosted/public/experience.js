@@ -11,7 +11,10 @@ let spendingStoryView='categories';
 let overviewIncomeView='flex';
 function setOverviewIncomeView(mode){
   if(!['income','cash','flex'].includes(mode))return;
-  overviewIncomeView=mode;render();
+  if(mode===overviewIncomeView)return;
+  overviewIncomeView=mode;
+  const story=typeof document!=='undefined'&&document.querySelector?.('.cockpit .so-story');
+  story?.updateIncome?.();
 }
 const OVERVIEW_ARG_LEVELS={
   conservative:[[2028,80000],[2030,100000]],
@@ -111,9 +114,7 @@ function experienceOverview(R){
   const cp=document.querySelector('.cockpit');if(!cp)return;
   cp.classList.add('so-briefing');
   const current=R.find(r=>r.yr===PlannerTime.year())||R[0];
-  const years=R.filter(r=>r.yr>=current.yr),cashOnly=overviewIncomeView==='cash',flexView=overviewIncomeView==='flex';
-  const {pressure,pressureDetail,gaps,monthly,counts}=experienceIncomeReadout(years,overviewIncomeView);
-  const basis=cashOnly?'cash pay':flexView?'cash + ARG':'income';
+  const years=R.filter(r=>r.yr>=current.yr);
   const heading=cp.querySelector('.cp-heading');
   heading.querySelector('h2').textContent='Overview';
   const now=cp.querySelector('.cp-register[data-tense="now"]');
@@ -145,27 +146,8 @@ function experienceOverview(R){
    [...metrics.children].filter(m=>m!==margin).forEach((m,i)=>{m.querySelector('strong').textContent=experienceMoney(vals[i]);});
   }
   const brief=document.createElement('section');brief.className='so-story';
-  const unit=inflationView?P.planStartYear+' dollars':'nominal dollars';
-  const dollars=v=>UI.money(deflate(v,pressure.yr),{exact:true});
-  const short=pressureDetail.margin<0;
-  const msg=flexView&&pressureDetail.cashGap>0?
-    'Cash pay falls short by '+dollars(pressureDetail.cashGap/12)+'/mo. '+(short?'Even a full annual grant election would leave a gap.':'A cash election on your annual grant could cover it.'):
-    (cashOnly?'Cash pay':flexView?'Cash pay, including optional grant cash':'Total pay, including vested stock')+(short?' falls short of spending.':' covers spending.');
-  const countsText=flexView?`${counts.cash} years covered by cash pay · ${counts.arg} more with annual grant cash · ${counts.extra} requiring additional funds.`:
-    `${years.length-gaps.length} of ${years.length} years covered by after-tax ${basis}.`;
-  brief.innerHTML=`<div class="so-story-copy">
-   <span class="so-eyebrow">Tightest year · ${pressure.yr}</span>
-   <h2>${dollars(monthly)}<small> / mo ${short?'gap':'left'}</small></h2>
-   <p>${msg}</p><button class="office-link" onclick="lifeOpenYear(${pressure.yr})">Explore ${pressure.yr} ↗</button></div>
-   <div class="so-key-number">
-   <div class="ex-segments so-income-toggle" role="group" aria-label="Income comparison">
-    ${[['cash','Cash pay'],['flex','Cash + ARG'],['income','Total comp']].map(([key,text])=>`<button aria-pressed="${key===overviewIncomeView}" onclick="setOverviewIncomeView('${key}')">${text}</button>`).join('')}
-   </div>
-   ${[['After-tax cash pay',pressureDetail.cash],...(flexView?[['Optional grant cash',pressureDetail.flex-pressureDetail.cash]]:cashOnly?[]:[['Vested stock',pressureDetail.total-pressureDetail.cash]]),['Spending',pressureDetail.spent]].map(([l,v])=>`<div class="office-flow"><span>${l}</span><b>${UI.money(deflate(v/12,pressure.yr),{exact:true})}</b></div>`).join('')}
-   <small>Monthly average · ${unit}</small></div>
-   <div class="so-cash-path"><div class="so-path-head"><span>Annual ${basis} less spending</span><span>${years[0].yr} – ${years.at(-1).yr}</span></div>${experienceCashPath(years,pressure.yr,overviewIncomeView)}
-   <div class="so-path-key"><span><i class="so-key-cash"></i>${flexView?'Cash covers':'Surplus'}</span>${flexView?'<span><i class="so-key-arg"></i>Grant could cover</span>':''}<span><i class="so-key-extra"></i>Gap</span></div>
-   <details><summary>How this compares across years</summary><p>${countsText} ${flexView?'ARG is the annual refresh grant. This estimate uses the selected compensation case, or Base for the live plan, and carries the last grant target beyond 2037. Performance awards stay in stock. Election timing and increments may limit cash. No election or sale is made.':''} This comparison excludes investment returns and existing assets.</p></details></div>`;
+  brief.updateIncome=()=>updateOverviewIncome(brief,years);
+  brief.updateIncome();
   now.after(brief);
   const decision=document.createElement('section');decision.className='so-decision';
   const buying=P.housingMode!=='rent'&&years.some(r=>r.yr===P.homePurchaseYear);
@@ -180,6 +162,45 @@ function experienceOverview(R){
   const priorities=_inbox?.priorities||[];
   signal.innerHTML=`<span>${_inboxError?'Watchlist checks unavailable':!_inbox?'Reading watchlist checks…':priorities.length?experienceEscape(priorities[0].title||priorities[0].kind||'A watchlist item needs review'):'No priorities returned by the checks that ran.'}</span><button onclick="experienceUtility('today','watch')">Review checks${priorities.length?' ('+priorities.length+')':''} ↗</button>`;
   if(!_inbox||_inboxError||priorities.length||_inbox.notChecked?.length||_inbox.checksThatFailed?.length)decision.after(signal);
+}
+// Preserve the live toggle and surrounding cards. Rebuilding Overview here
+// would unmount the active control and move the scroll anchor.
+function updateOverviewIncome(brief,years){
+  const cashOnly=overviewIncomeView==='cash',flexView=overviewIncomeView==='flex';
+  const {pressure,pressureDetail,gaps,monthly,counts}=experienceIncomeReadout(years,overviewIncomeView);
+  const basis=cashOnly?'cash pay':flexView?'cash + ARG':'income';
+  const unit=inflationView?P.planStartYear+' dollars':'nominal dollars';
+  const dollars=v=>UI.money(deflate(v,pressure.yr),{exact:true});
+  const short=pressureDetail.margin<0;
+  const msg=flexView&&pressureDetail.cashGap>0?
+    'Cash pay falls short by '+dollars(pressureDetail.cashGap/12)+'/mo. '+(short?'Even a full annual grant election would leave a gap.':'A cash election on your annual grant could cover it.'):
+    (cashOnly?'Cash pay':flexView?'Cash pay, including optional grant cash':'Total pay, including vested stock')+(short?' falls short of spending.':' covers spending.');
+  const countsText=flexView?`${counts.cash} years covered by cash pay · ${counts.arg} more with annual grant cash · ${counts.extra} requiring additional funds.`:
+    `${years.length-gaps.length} of ${years.length} years covered by after-tax ${basis}.`;
+  const next=document.createElement('div');
+  next.innerHTML=`<div class="so-story-copy">
+   <span class="so-eyebrow">Tightest year · ${pressure.yr}</span>
+   <h2>${dollars(monthly)}<small> / mo ${short?'gap':'left'}</small></h2>
+   <p>${msg}</p><button class="office-link" onclick="lifeOpenYear(${pressure.yr})">Explore ${pressure.yr} ↗</button></div>
+   <div class="so-key-number">
+   <div class="ex-segments so-income-toggle" role="group" aria-label="Income comparison">
+    ${[['cash','Cash pay'],['flex','Cash + ARG'],['income','Total comp']].map(([key,text])=>`<button data-income="${key}" aria-pressed="${key===overviewIncomeView}" onclick="setOverviewIncomeView('${key}')">${text}</button>`).join('')}
+   </div>
+   <div class="so-flow-lines">${[['After-tax cash pay',pressureDetail.cash],...(flexView?[['Optional grant cash',pressureDetail.flex-pressureDetail.cash]]:cashOnly?[]:[['Vested stock',pressureDetail.total-pressureDetail.cash]]),['Spending',pressureDetail.spent]].map(([l,v])=>`<div class="office-flow"><span>${l}</span><b>${UI.money(deflate(v/12,pressure.yr),{exact:true})}</b></div>`).join('')}
+   </div><small>Monthly average · ${unit}</small></div>
+   <div class="so-cash-path"><div class="so-path-head"><span>Annual ${basis} less spending</span><span>${years[0].yr} – ${years.at(-1).yr}</span></div>${experienceCashPath(years,pressure.yr,overviewIncomeView)}
+   <div class="so-path-key"><span><i class="so-key-cash"></i>${flexView?'Cash covers':'Surplus'}</span>${flexView?'<span><i class="so-key-arg"></i>Grant could cover</span>':''}<span><i class="so-key-extra"></i>Gap</span></div>
+   <details><summary>How this compares across years</summary><p>${countsText} ${flexView?'ARG is the annual refresh grant. This estimate uses the selected compensation case, or Base for the live plan, and carries the last grant target beyond 2037. Performance awards stay in stock. Election timing and increments may limit cash. No election or sale is made.':''} This comparison excludes investment returns and existing assets.</p></details></div>`;
+  const toggle=brief.querySelector('.so-income-toggle');
+  if(!toggle){brief.append(...next.childNodes);return}
+  const before=toggle.getBoundingClientRect().top;
+  for(const b of toggle.querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.income===overviewIncomeView);
+  for(const selector of ['.so-story-copy','.so-flow-lines','.so-path-head','.so-path-key','.so-cash-path svg','.so-cash-path details p']){
+   const current=brief.querySelector(selector),fresh=next.querySelector(selector);
+   if(current&&fresh)current.replaceWith(fresh);
+  }
+  const shift=toggle.getBoundingClientRect().top-before;
+  if(Math.abs(shift)>1)window.scrollBy({top:shift,behavior:'instant'});
 }
 function experienceCashPath(rows,selected,mode='cash'){
   const basis=mode==='cash'?'cash':mode==='flex'?'cash + ARG':'income';
@@ -208,7 +229,7 @@ function renderLifeTimeline(R){
   lifeYear=Math.max(R[0].yr,Math.min(R.at(-1).yr,lifeYear??PlannerTime.year()));
   lifeContext={R};
   const events=cockpitMilestones(R,P);
-  const floor=R.reduce((a,b)=>b.liq<a.liq?b:a),peak=R.reduce((a,b)=>b.tuFull>a.tuFull?b:a);
+  const floor=R.reduce((a,b)=>b.liquidAssets<a.liquidAssets?b:a),peak=R.reduce((a,b)=>b.tuFull>a.tuFull?b:a);
   const value=lifeMode==='wealth'?(cockpitExRet?'Year-end wealth · excludes retirement':'Year-end wealth · includes retirement'):'Monthly surplus / shortfall before equity sales';
   document.getElementById('chartArea').innerHTML=`<div class="life-workspace">
     ${experienceHeader('FUTURE / LIFE TIMELINE','Life timeline','')}
@@ -218,11 +239,11 @@ function renderLifeTimeline(R){
     <div class="life-chart"><canvas id="lifeChart" role="img" aria-label="Projected wealth or annual cash flow across your life timeline"></canvas></div>
     <div class="life-legend" id="lifeLegend"></div>
     <div class="life-scrubber"><button onclick="lifeSelectYear(lifeYear-1)" aria-label="Previous year">‹</button><output id="lifeYearLabel">${lifeYear}</output><input id="lifeYearRange" type="range" min="${R[0].yr}" max="${R.at(-1).yr}" value="${lifeYear}" aria-label="Explore a year" oninput="lifeSelectYear(Number(this.value))"><button onclick="lifeSelectYear(lifeYear+1)" aria-label="Next year">›</button></div>
-    <div class="life-jumps"><span>Jump to</span><button onclick="lifeSelectYear(${floor.yr})">Lowest liquidity · ${floor.yr}</button><button onclick="lifeSelectYear(${peak.yr})">Peak tuition · ${peak.yr}</button>${P.housingMode!=='rent'&&R.some(r=>r.yr===P.homePurchaseYear)?`<button onclick="lifeSelectYear(${P.homePurchaseYear})">Home purchase · ${P.homePurchaseYear}</button>`:''}</div></section>
+    <div class="life-jumps"><span>Jump to</span><button onclick="lifeSelectYear(${floor.yr})">Lowest liquid assets · ${floor.yr}</button><button onclick="lifeSelectYear(${peak.yr})">Peak tuition · ${peak.yr}</button>${P.housingMode!=='rent'&&R.some(r=>r.yr===P.homePurchaseYear)?`<button onclick="lifeSelectYear(${P.homePurchaseYear})">Home purchase · ${P.homePurchaseYear}</button>`:''}</div></section>
     <section class="ex-panel life-year-panel"><div class="ex-panel-head"><div><span class="ex-kicker">THE SELECTED YEAR</span><h3 id="lifeChapter"></h3></div><span class="ex-context-pill" id="lifeHome"></span></div><div id="lifeFamily" class="life-family"></div><div id="lifeMetrics" class="ex-answer-band"></div><div id="lifeCashBridge" class="ex-cash-bridge"></div><div id="lifeInsight" class="life-insight"></div><div class="life-year-actions"><button class="ui-btn" onclick="_budgetYear=lifeYear;experienceUtility('today','budget')">Inspect this year’s budget ↗</button><button class="ui-btn" onclick="decisionYear=lifeYear;_homeView='explore';experienceUtility('home')">Test a decision ↗</button><button class="ui-btn" onclick="cockpitQuestion('Review '+lifeYear+' in my current plan. Explain cash pay, spending, required asset sales and the assumptions most worth checking.')">Ask the advisor ↗</button></div></section>
     <details class="ex-detail"><summary>All life milestones</summary><div class="ex-detail-body life-events">${events.map(e=>`<button onclick="lifeSelectYear(${e.yr})"><strong>${e.yr}</strong><span>${experienceEscape(e.label)}${e.extra?' +'+e.extra:''}</span></button>`).join('')}</div></details>
     <details class="ex-detail"><summary>What this projection includes</summary><div class="ex-detail-body"><p>Year-end wealth includes diversified liquid investments, vested Stripe, home equity, other modeled assets and, when selected, retirement, less debt. Cash flow shows whole-year after-tax cash pay and spending; equity sales can fund a shortfall. First-year balances grow only for the period after the opening observation. Returns are assumptions. Employment and contributions continue through the modeled horizon; this is not a retirement withdrawal simulation.</p><button class="ui-btn" onclick="setSubView('table')">Open annual table</button></div></details></div>`;
-  const colors={total:'#6ceada',liquid:'#b7a7ff',cash:'#6deac7',spend:'#ffbe80'};
+  const colors={total:'#315c45',liquid:'#829575',cash:'#366855',spend:'#a47f50'};
   const datasets=lifeMode==='wealth'?[
     {label:cockpitExRet?'Net worth · excludes retirement':'Total net worth · incl. retirement',data:R.map(r=>deflate(experienceTimelineWealth(r),r.yr)),borderColor:colors.total,fill:true,backgroundColor:ctx=>{const ch=ctx.chart,area=ch.chartArea;if(!area)return 'rgba(72,106,76,.06)';const g=ch.ctx.createLinearGradient(0,area.top,0,area.bottom);g.addColorStop(0,'rgba(72,106,76,.18)');g.addColorStop(1,'rgba(72,106,76,0)');return g;}},
     {label:'Investable assets · incl. Stripe',data:R.map(r=>deflate(experienceInvestableAssets(r),r.yr)),borderColor:colors.liquid,borderDash:[4,4]}]:[
@@ -253,7 +274,7 @@ function lifeSelectYear(year){
   document.getElementById('lifeHome').textContent=bought?'Owning your home':'Renting';
   document.getElementById('lifeFamily').innerHTML=Array.from({length:P.numKids},(_,i)=>{const age=lifeYear-P['kid'+(i+1)+'Birth'];return `<span class="life-person ${age<0?'future':''}">${UI.icon('circle')}<b>Child ${i+1}</b><small>${age<0?'Arrives '+P['kid'+(i+1)+'Birth']:age===0?'Newborn':'Age '+age}</small></span>`;}).join('');
   const at=v=>experienceMoney(deflate(v,lifeYear));
-  document.getElementById('lifeMetrics').innerHTML=experienceMetric('After-tax cash pay',at(r.incFull/12),'Per month · excludes unsold equity')+experienceMetric('Household spending',at(r.totEFull/12),`Per month · tuition ${at(r.tuFull/12)}`)+experienceMetric('Cash surplus / shortfall',at(cash),'Per month · before selling equity',cash<0?'warn':'')+experienceMetric('Investable assets',at(experienceInvestableAssets(r)),'Includes vested Stripe · excludes home + retirement');
+  document.getElementById('lifeMetrics').innerHTML=experienceMetric('After-tax cash pay',at(r.incFull/12),'Per month · excludes unsold equity')+experienceMetric('Household spending',at(r.totEFull/12),`Per month · tuition ${at(r.tuFull/12)}`)+experienceMetric('Cash surplus / shortfall',at(cash),'Per month · before selling equity',cash<0?'warn':'')+experienceMetric('Liquid assets',at(r.liquidAssets),'Includes '+at(r.sEnd)+' in vested Stripe');
   document.getElementById('lifeInsight').innerHTML=`${UI.icon(cash<0?'alert':'chart')}<div><strong>${cash<0?'Spending exceeds cash pay.':'Cash pay covers modeled spending.'}</strong><p>${cash<0?`The annual cash shortfall is ${at(-cash*12)}. `:''}${r.sSold+r.sHold>0?`${at(r.sSold+r.sHold)} of gross Stripe sales are modeled this year, including funding needs and your sale policy.`:'No gross Stripe sales are modeled for this year.'} ${bought&&lifeYear===P.homePurchaseYear?'The home purchase also uses upfront funds; the monthly surplus excludes the down payment.':''}</p></div>`;
   document.getElementById('lifeCashBridge').innerHTML=experienceCashBridge(r,lifeYear);
   charts.main?.update('none');
@@ -671,7 +692,7 @@ function experienceSpendingVisual(){
  if(pace){stage.append(pace);pace.hidden=spendingStoryView!=='month';}
  const supporting=[...w.children].filter(n=>n!==stage&&!n.classList.contains('ex-heading'));
  if(supporting.length){const detail=experienceFold(w,supporting,'Details','spending-details');detail.addEventListener('toggle',()=>{if(detail.open)charts.spendingMonths?.resize?.();});}
- if(spendingStoryView==='trend'&&charts.spendingLtm){const ch=charts.spendingLtm;for(const axis of Object.values(ch.options.scales||{})){if(axis.ticks)axis.ticks.color='#9caec6';if(axis.grid)axis.grid.color='#28374e';}if(ch.options.plugins?.legend?.labels)ch.options.plugins.legend.labels.color='#c6cff1';ch.resize?.();ch.update('none');}
+ if(spendingStoryView==='trend'&&charts.spendingLtm){const ch=charts.spendingLtm;for(const axis of Object.values(ch.options.scales||{})){if(axis.ticks)axis.ticks.color='#52666c';if(axis.grid)axis.grid.color='#d6dfdf';}if(ch.options.plugins?.legend?.labels)ch.options.plugins.legend.labels.color='#334b53';ch.resize?.();ch.update('none');}
  const coverage=document.createElement('p');coverage.className='so-source-note';
  const verified=_spend.coverage?.completeMonths?.length||0;
  coverage.textContent=`Monarch · ${closed.length} past months with records · ${verified} verified full months${_spend.state?.lastError?' · an import error needs review':''}.`;
@@ -786,15 +807,15 @@ function experiencePendingSuggestions(plan,year){
 }
 
 function experienceChartFormatting(){
-  if(typeof Chart!=='undefined'&&Chart.defaults)Chart.defaults.color='#b0bdd3';
+  if(typeof Chart!=='undefined'&&Chart.defaults)Chart.defaults.color='#64705d';
   for(const chart of Object.values(charts)){
     if(!chart?.options)continue;
     for(const axis of Object.values(chart.options.scales||{})){
-      if(axis.ticks)axis.ticks.color='#99abc1';
-      if(axis.grid)axis.grid.color='rgba(146,182,215,.12)';
-      if(axis.title)axis.title.color='#b1c4d9';
+      if(axis.ticks)axis.ticks.color='#65705f';
+      if(axis.grid)axis.grid.color='rgba(38,65,40,.09)';
+      if(axis.title)axis.title.color='#53634c';
     }
-    if(chart.options.plugins?.legend?.labels)chart.options.plugins.legend.labels.color='#b1c4d9';
+    if(chart.options.plugins?.legend?.labels)chart.options.plugins.legend.labels.color='#53634c';
     chart.update?.('none');
   }
 }
@@ -880,9 +901,9 @@ let flowChartSerial=0;
 function flowPicture(data,divisor){
  const prefix="sk"+(++flowChartSerial)+"-";
  const esc=experienceEscape,fmt=v=>experienceMoney(v/divisor),exact=v=>UI.money(v/divisor,{exact:true});
- const colors=['#a18cf0','#ffb48a','#69d5ae'],src='#59e8da',pool='#88b4ff';
+ const colors=['#64776b','#ac8056','#597951'],src='#397566',pool='#275542';
  const pos=a=>a.filter(x=>Number.isFinite(x[1])&&x[1]>.000001);
- const ins=pos(data.inputs),groups=data.groups.map(([name,lines],i)=>({name,lines:pos(lines).sort((a,b)=>b[1]-a[1]),color:name==='Spending'?'#b590ff':name==='Remaining'?'#63e1bc':colors[i%3]})).filter(g=>g.lines.length);
+ const ins=pos(data.inputs),groups=data.groups.map(([name,lines],i)=>({name,lines:pos(lines).sort((a,b)=>b[1]-a[1]),color:name==='Spending'?'#a87d53':name==='Remaining'?'#63835a':colors[i%3]})).filter(g=>g.lines.length);
  const total=ins.reduce((n,x)=>n+x[1],0);if(!total)return '<p class="ex-chart-empty">No recorded flow for this period.</p>';
  const cols=[[],[],[],[]],edges=[];
  const node=(col,name,v,color)=>{const o={id:cols[col].length+'c'+col,name,v,color,col};cols[col].push(o);return o;};

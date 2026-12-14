@@ -60,7 +60,7 @@ describe('compute returns figures from the engine, with its assumptions',()=>{
     // engine's `nw` excludes retirement; reading it here understated the answer by the
     // whole 401(k) — $4.7M at the end of this plan.
     expect(r.metrics.finalNetWorth.value).toBe(truth.R[truth.R.length-1].netWorth);
-    expect(r.metrics.liquidFloor.value).toBe(Math.min(...truth.R.map(x=>x.liq)));
+    expect(r.metrics.liquidFloor.value).toBe(Math.min(...truth.R.map(x=>x.liq+x.sEnd)));
     expect(r.metrics.drawYears.value).toBe(truth.drawYears);
   });
 

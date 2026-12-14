@@ -18,7 +18,7 @@ const Astra=(()=>{
  };
  const icon=k=>`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[k]}"/></svg>`;
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
- let cleanup=[],year=null,target=5e6,metric='nw',draft=null,identity='',paused=reduced.matches;
+ let cleanup=[],year=null,target=5e6,metric='nw',draft=null,identity='';
  function navigation(){
   const rail=document.querySelector('.tabs');
   const logo=rail.querySelector('.ex-rail-label');
@@ -32,79 +32,41 @@ const Astra=(()=>{
   const mobile=document.querySelector('.hdr-right');
   if(!mobile.querySelector('.as-mobile'))mobile.insertAdjacentHTML('afterbegin',`<button class="as-mobile" aria-label="Jump to a view" onclick="openPalette()">${mark}</button>`);
  }
- // A loop of light, built from individual phase-shifted curves with a slowly rotating camera.
- function orbit(canvas){
-  const ctx=canvas.getContext('2d'),area=canvas.parentElement;
-  let w,h,raf=0,last=0,tx=0,ty=0,px=0,py=0,visible=true;
-  const button=area.querySelector('.as-motion');
-  if(!ctx){button.remove();return}
-  const toggle=()=>{button.innerHTML=icon(paused?'play':'pause');button.setAttribute('aria-label',paused?'Animate light field':'Pause light field')};
-  toggle();
-  const {sin,cos,PI}=Math,tau=2*PI;
-  const stars=Array.from({length:180},(_,i)=>[.5+sin(i*421.33)*.49,.5+sin(i*58.134)*.49,.35+.5*sin(71*i)**2]);
-  function paint(t){
-   if(!w||!h)return;
-   px+=(tx-px)*.075;py+=(ty-py)*.075;
-   ctx.clearRect(0,0,w,h);
-   ctx.save();ctx.translate(w*.55,h*.51);
-   const scale=Math.min(h*.41,w*.275);
-   ctx.globalCompositeOperation='lighter';
-   for(const [x,y,r] of stars){
-    ctx.fillStyle='rgba(157,201,255,'+(.28+.19*sin(54*x+t))+')';
-    ctx.fillRect((x-.55)*w,(y-.51)*h,r*1.5,r*1.5);
-   }
-   ctx.rotate(-.27+px*.11);
-   ctx.scale(scale,scale);
-   const haze=ctx.createRadialGradient(0,0,.28,0,0,1.65);
-   haze.addColorStop(0,'#10133400');haze.addColorStop(.42,'#11537862');haze.addColorStop(1,'#0b1f6600');
-   ctx.fillStyle=haze;ctx.fillRect(-2,-2,4,4);
-   const spectrum=ctx.createLinearGradient(-1,-.55,1,.45);
-   ['#3169ed','#39ffe0','#baf9ff','#379ff9','#936aff','#ffc3ee'].forEach((c,i)=>spectrum.addColorStop(i/5,c));
-   ctx.strokeStyle=spectrum;
-   const tilt=.6+.14*sin(.43*t)+py*.2;
-   const strands=w<400?64:105;
-   for(let j=0;j<strands;j++){
-    const v=tau*j/strands,sv=sin(v),cv=cos(v);
-    ctx.beginPath();
-    for(let i=0;i<=154;i++){
-     const a=tau*i/154,u=3*a+t*.38+.65*sv,rad=.94+.12*cos(u)+.28*cv+.075*sin(2*a-v+t*.4);
-     const x=rad*cos(a),y=tilt*rad*sin(a)+.24*sv+.16*sin(2*a+.65*t+cv)+.09*cos(u);
-     if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
-    }
-    ctx.closePath();ctx.lineWidth=(j%7===0?1.03:.59)/scale;
-    ctx.globalAlpha=.13+.25*(.5+.5*cos(v+t*.55))**4;ctx.stroke();
-   }
-   for(let j=0;j<3;j++){
-    const rx=1.62+j*.19,ry=.28+.12*j,ang=-.06+j*.28,theta=t*.19+j*2.3;
-    ctx.save();ctx.rotate(ang);
-    ctx.beginPath();ctx.ellipse(0,0,rx,ry,0,0,tau);ctx.lineWidth=.7/scale;ctx.globalAlpha=.36;ctx.stroke();
-    ctx.globalAlpha=1;ctx.fillStyle='#c6f9ff';ctx.shadowColor='#23e9fa';ctx.shadowBlur=10;
-    ctx.beginPath();ctx.arc(rx*cos(theta),ry*sin(theta),2.4/scale,0,tau);ctx.fill();ctx.restore();
-   }
-   ctx.restore();
-  }
-  function loop(ms){
-   if(paused||!visible||!canvas.isConnected)return;
-   if(ms-last>=(w<400?64:48)){paint(ms*.001);last=ms}
-   raf=requestAnimationFrame(loop);
-  }
-  function resume(){cancelAnimationFrame(raf);if(visible&&!paused)raf=requestAnimationFrame(loop)}
-  const size=new ResizeObserver(()=>{
-   w=canvas.clientWidth;h=canvas.clientHeight;
-   const d=Math.min(2,window.devicePixelRatio||1);
-   canvas.width=w*d;canvas.height=h*d;ctx.setTransform(d,0,0,d,0,0);paint(paused?1:performance.now()*.001);
-  });size.observe(canvas);
-  const io=new IntersectionObserver(([en])=>{visible=en.isIntersecting;resume()});io.observe(canvas);
-  area.onpointermove=e=>{const b=area.getBoundingClientRect();tx=(e.clientX-b.x)/b.width-.5;ty=(e.clientY-b.y)/b.height-.5};
-  area.onpointerleave=()=>{tx=ty=0};
-  button.onclick=()=>{paused=!paused;toggle();resume()};
-  cleanup.push(()=>{size.disconnect();io.disconnect();cancelAnimationFrame(raf)});
+ // The only animated bars interpolate between two user-selected sets of values.
+ function redistribute(band,from){
+  if(reduced.matches||!from)return;
+  Array.from(band.children).forEach((bar,i)=>{
+   const to=Number(bar.style.flexGrow);
+   if(from[i]!==to)bar.animate?.([{flexGrow:from[i]},{flexGrow:to}],{duration:360,easing:'ease-out'});
+  });
+ }
+ function shares(values){
+  const total=values.reduce((a,b)=>a+b,0);
+  return total>0&&values.every(v=>Number.isFinite(v)&&v>=0)?values.map(v=>v/total):null;
+ }
+ let previousMix=null;
+ function portfolio(stage,observed,now){
+  const s=observed?_ovw.summary:null;
+  const amounts=s?[s.accessible,s.stripeVested,s.byClass?.retirement?.total??0]:[now.liq,now.sEnd,now.k401];
+  const weights=shares([amounts[0],amounts[1],cockpitExRet?0:amounts[2]]);
+  if(!weights||(observed&&(s.complete!==true||_ovw.partial===true))){previousMix=null;return}
+  const names=['Cash + taxable','Vested Stripe','Retirement'];
+  const panel=document.createElement('div');
+  panel.className='as-mix';
+  const pct=v=>(v*100).toFixed(1).replace(/\.0$/,'')+'%';
+  panel.innerHTML=`<div class="as-kicker">${observed?'':'Projected '}portfolio mix</div>
+   <div class="as-band" aria-hidden="true">${weights.map(v=>`<i style="flex:${v}"></i>`).join('')}</div>
+   <div class="as-band-key">${names.map((label,i)=>i===2&&cockpitExRet?'':`<span>${label}<b>${pct(weights[i])}</b></span>`).join('')}</div>`;
+  stage.append(panel);
+  if(previousMix&&previousMix.excluded!==cockpitExRet&&previousMix.observed===observed&&previousMix.demo===_demoMode)
+   redistribute(panel.querySelector('.as-band'),previousMix.weights);
+  previousMix={excluded:cockpitExRet,observed,weights,demo:_demoMode};
  }
  function position(root,rows){
   const reg=root.querySelector('[data-tense=now]'),pos=reg.querySelector('.cp-position'),wealth=pos.querySelector('.cp-wealth');
   const refresh=root.querySelector('.cp-heading button');
   refresh.addEventListener('click',()=>{if(!_demoMode&&!_spendLoading)loadSpending()});
-  refresh.innerHTML=icon('refresh');refresh.title='Refresh balances';refresh.setAttribute('aria-label','Refresh balances');
+  refresh.innerHTML=icon('refresh');refresh.title='Refresh balances and spending';refresh.setAttribute('aria-label',refresh.title);
   const source=reg.querySelector('.cp-source');
   source.append(refresh);
   const now=rows.find(r=>r.yr===PlannerTime.year())||rows[0];
@@ -112,7 +74,6 @@ const Astra=(()=>{
   const value=hero.dataset.source==='observed'?_ovw.summary.netWorth-(cockpitExRet?Number(_ovw.summary.byClass?.retirement?.total)||0:0):deflate(cpNw(now),now.yr);
   if(Number.isFinite(value))hero.textContent=money(value,true);
   const stage=document.createElement('div');stage.className='as-sky';
-  stage.innerHTML=`<canvas aria-hidden="true"></canvas><button class="as-motion"></button>`;
   const metrics=pos.querySelector('.cp-metrics'),cash=metrics.children[1],stripe=metrics.children[2];
   const retirement=Array.from(reg.querySelectorAll('.so-position-detail .cp-metric')).find(el=>el.querySelector('span')?.textContent==='Retirement');
   if(retirement){
@@ -120,19 +81,29 @@ const Astra=(()=>{
    const extra=reg.querySelector('.so-position-detail');
    if(!extra.children.length)extra.closest('details')?.remove();
   }
-  if(cash&&stripe){metrics.prepend(cash,stripe)}
+  if(cash&&stripe){
+   metrics.prepend(cash,stripe);
+   const observed=hero.dataset.source==='observed';
+   const combined=observed?Number(_ovw.summary.accessible)+Number(_ovw.summary.stripeVested||0):deflate(now.liquidAssets,now.yr);
+   cash.querySelector('span').textContent='Liquid assets';
+   cash.querySelector('strong').textContent=money(combined);
+   cash.title='Cash + taxable investments + vested Stripe, before sale taxes';
+   stripe.querySelector('span').textContent='Of which Stripe';
+   const cashOnly=observed?_ovw.summary.accessible:deflate(now.liq,now.yr);
+   cash.insertAdjacentHTML('beforeend',`<em>${money(cashOnly)} cash + taxable</em>`);
+  }
   const ordered=[cash,stripe,retirement,Array.from(metrics.children).find(el=>el.querySelector('span')?.textContent==='Monthly cash margin')].filter(Boolean);
   ordered.forEach((el,i)=>{
    metrics.append(el);el.querySelector('strong').insertAdjacentHTML('afterend',icon('expand'));
-   el.classList.add('as-stat');el.style.setProperty('--signal',['#59e5db','#ad9cff','#81b6ff','#ffcd8c'][i]);
+   el.classList.add('as-stat');
    const detail=el.querySelector('small');
-   if(detail)el.title=detail.textContent;
+   if(detail&&!el.title)el.title=detail.textContent;
   });
   if(retirement)retirement.querySelector('span').textContent=cockpitExRet?'Retirement · excluded':'Retirement';
   const margin=ordered.at(-1);
   if(margin?.querySelector('small'))margin.querySelector('span').textContent=now.yr+' cash margin / mo';
   wealth.querySelector('.cp-eyebrow').textContent=hero.dataset.source==='observed'?'Net worth':'Projected net worth · Dec '+now.yr;
-  stage.append(wealth);pos.prepend(stage);wealth.append(source);orbit(stage.querySelector('canvas'));
+  stage.append(wealth);pos.prepend(stage);wealth.append(source);portfolio(stage,hero.dataset.source==='observed',now);
  }
  function trial(p,preview){
   const q={...p,investReturn:preview.rate};
@@ -157,6 +128,7 @@ const Astra=(()=>{
    <div class="as-read"><div><span id="as-plan"></span><b id="as-val"></b></div><div id="as-alt"><span>Preview</span><b></b></div><button id="as-inspect" title="Explore selected year"></button></div>
    <div class="as-chart"><svg role="img" aria-label="Financial projections"></svg><input aria-label="Projection year" type="range" min="${first}" max="${last}" value="${year}"></div>
    <div class="as-foot"><button id="as-play" aria-label="Play through years">${icon('play')}</button><span id="as-caption"></span><button id="as-dollars"></button></div>
+   <div class="as-context"></div>
    <div class="as-dates" aria-label="Jump to a milestone"></div>
   </div>
   <div class="as-sim">
@@ -172,7 +144,7 @@ const Astra=(()=>{
   const el=s=>pane.querySelector(s),all=s=>pane.querySelectorAll(s);
   const plot=el('.as-chart svg'),scrub=el('.as-chart input');
   let B=R,playing=0,dirty=false,frame=0,guide;
-  const value=r=>deflate(metric==='nw'?cpNw(r):metric==='cash'?r.incFull-r.totEFull:r.liq,r.yr);
+  const value=r=>deflate(metric==='nw'?cpNw(r):metric==='cash'?r.incFull-r.totEFull:r.liquidAssets,r.yr);
   const period=()=>inflationView?(P.planStartYear+' dollars'):'Nominal $';
   function draw(){
    const w=plot.clientWidth,h=plot.clientHeight;
@@ -186,7 +158,7 @@ const Astra=(()=>{
    const main=line(base),shade=main+' L'+x(R.length-1)+' '+y(0)+' L48 '+y(0)+' Z';
    let grid='';
    for(let v=lo;v<=hi+step*.01;v+=step){
-    grid+=`<text x="0" y="${y(v)+4}">${money(Math.round(v))}</text><path stroke="${v===0?'#47536a':'#293449'}" stroke-dasharray="${v===0?'':'3 5'}" d="M48 ${y(v)} H${w-12}"/>`;
+    grid+=`<text x="0" y="${y(v)+4}">${money(Math.round(v))}</text><path stroke="${v===0?'#819e91':'#d0ddd5'}" stroke-dasharray="${v===0?'':'3 5'}" d="M48 ${y(v)} H${w-12}"/>`;
    }
    const ticks=Math.min(R.length-1,w<410?3:6);
    for(let i=0;i<=ticks;i++){
@@ -195,15 +167,25 @@ const Astra=(()=>{
    }
    const path=(d,color,dashed)=>`<path d="${d}" stroke="${color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="${dashed?'6 5':'none'}" fill="none"/>`;
    plot.setAttribute('viewBox',`0 0 ${w} ${h}`);
-   plot.innerHTML=`<defs><linearGradient id="asArea" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#41e3d5" stop-opacity=".32"/><stop offset="1" stop-color="#42c0ff" stop-opacity=".015"/></linearGradient></defs>${grid}<path d="${shade}" fill="url(#asArea)"/>${path(main,'#62e7dd',false)}${dirty?path(line(alt),'#be9aff',true):''}<g class="as-pointer"></g>`;
-   guide=()=>{
-    const index=year-first;
-    const dot=(v,c)=>`<circle cy="${y(v)}" r="10" fill="${c}" opacity=".18"/><circle cy="${y(v)}" r="4.5" fill="${c}" stroke="#101823" stroke-width="1.5"/>`;
-    el('.as-pointer').innerHTML=`<g transform="translate(${x(index)},0)"><line y1="6" y2="${h-27}" stroke="#a4bee6" opacity=".65" stroke-dasharray="3 4"/>${dot(base[index],'#65ffe9')}${dirty?dot(alt[index],'#ceafff'):''}</g>`;
+   plot.innerHTML=`<defs><linearGradient id="asArea" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#508870" stop-opacity=".32"/><stop offset="1" stop-color="#b3d2ba" stop-opacity=".015"/></linearGradient></defs>${grid}<path d="${shade}" fill="url(#asArea)"/>${path(main,'#146453',false)}${dirty?path(line(alt),'#a3671d',true):''}<g class="as-pointer"></g>`;
+   const point=c=>`<g><circle r="10" fill="${c}" opacity=".14"/><circle r="4.5" fill="${c}" stroke="#fffefa" stroke-width="1.5"/></g>`;
+   const pointer=el('.as-pointer');
+   pointer.innerHTML=`<line y1="6" y2="${h-27}" stroke="#547465" stroke-dasharray="3 4"/>${point('#146453')}${dirty?point('#a3671d'):''}`;
+   guide=(follow)=>{
+    const i=year-first;
+    // One adjacent step follows a real straight segment of the plotted series.
+    const move=(node,cy)=>{
+     const next=`translate(${x(i)}px,${cy}px)`,prior=node.style.transform;
+     if(!follow)node.getAnimations?.().forEach(a=>a.cancel());
+     node.style.transform=next;
+     if(follow&&prior&&!reduced.matches)node.animate?.([{transform:prior},{transform:next}],{duration:320,easing:'ease-out'});
+    };
+    move(pointer.children[0],0);move(pointer.children[1],y(base[i]));
+    if(dirty)move(pointer.children[2],y(alt[i]));
    };
    read();
   }
-  function read(){
+  function read(follow=false){
    const row=R[year-first],preview=B[year-first],v=value(row),d=value(preview)-v;
    el('#as-plan').textContent=year+' · Plan';
    el('#as-val').textContent=money(v);
@@ -213,28 +195,40 @@ const Astra=(()=>{
    el('.as-sim>p').textContent=dirty?year+' '+names[metric].toLowerCase()+' · '+signed(d)+' vs plan':'Slide to compare · Preview only';
    el('#as-alt b').title=money(value(preview),true);
    el('#as-inspect').innerHTML=year+' '+icon('expand');
-   el('#as-caption').textContent=(dirty?signed(d)+' · ':'')+(metric==='nw'?cockpitExRet?'Excl. retirement':'Incl. retirement':metric==='cash'?'Annual cash pay less spending':'Cash + taxable');
+   el('#as-caption').textContent=(dirty?signed(d)+' · ':'')+(metric==='nw'?cockpitExRet?'Excl. retirement':'Incl. retirement':metric==='cash'?'Annual cash pay less spending':'Cash + taxable + vested Stripe');
    el('#as-dollars').textContent=period();
    scrub.value=year;scrub.setAttribute('aria-valuetext',year+' '+names[metric]+' '+money(v,true)+(dirty?', preview '+money(value(preview),true):''));
    all('[data-year]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.year==year));
-   guide?.();
+   const prior=R[year-first-1];
+   const context=el('.as-context');
+   const milestones=events.filter(e=>e.yr===year).map(e=>e.label);
+   const change=prior?(dirty?'Plan  ':'')+signed(v-value(prior))+' vs '+prior.yr:'First plan year';
+   context.innerHTML=`<b>${esc(milestones.join(' · ')||names[metric])}</b><span>${change}</span>`;
+   context.classList.toggle('is-milestone',milestones.length>0);
+   guide?.(follow);
   }
-  function select(y){year=y;read()}
-  function stop(){clearInterval(playing);playing=0;el('#as-play').innerHTML=icon('play');el('#as-play').setAttribute('aria-label','Play through years')}
+  function select(y,follow=false){year=y;read(follow)}
+  function stop(){clearTimeout(playing);playing=0;el('#as-play').innerHTML=icon('play');el('#as-play').setAttribute('aria-label','Play through years')}
   el('#as-play').onclick=()=>{
    if(playing){stop();return}
    if(year===last)select(first);
    el('#as-play').innerHTML=icon('pause');el('#as-play').setAttribute('aria-label','Pause');
-   playing=setInterval(()=>{if(year<last)select(year+1);if(year>=last)stop()},480);
+   function step(){
+    if(!pane.isConnected||document.hidden||year>=last){stop();return}
+    select(year+1,true);
+    if(year>=last){stop();return}
+    playing=setTimeout(step,events.some(e=>e.yr===year)?2200:850);
+   }
+   playing=setTimeout(step,450);
   };
   scrub.oninput=()=>{stop();select(+scrub.value)};
   el('#as-inspect').onclick=()=>lifeOpenYear(year);
   el('#as-dollars').onclick=()=>toggleInflation();
   all('[data-series]').forEach(b=>b.onclick=()=>{metric=b.dataset.series;update(false)});
-  const events=PlannerDecisions.milestones(P,R).filter(x=>x.kind==='home'||x.label.startsWith('Peak')||x.label.startsWith('Baby'));
-  const lowest=R.reduce((a,b)=>a.liq<=b.liq?a:b);
-  events.push({yr:lowest.yr,label:'Lowest liquidity'});
-  el('.as-dates').innerHTML=events.sort((a,b)=>a.yr-b.yr).map(e=>`<button data-year="${e.yr}">${esc(e.label.replace('Move into your home','Home purchase').replace(' arrives',''))} <b>${e.yr}</b></button>`).join('');
+  const events=PlannerDecisions.milestones(P,R);
+  const lowest=R.reduce((a,b)=>a.liquidAssets<=b.liquidAssets?a:b);
+  events.push({yr:lowest.yr,label:'Lowest liquid assets',kind:'low'});
+  el('.as-dates').innerHTML=events.filter(e=>['low','home'].includes(e.kind)||e.label.startsWith('Peak')||e.label.startsWith('Baby')).sort((a,b)=>a.yr-b.yr).map(e=>`<button data-year="${e.yr}">${esc(e.label.replace('Move into your home','Home purchase').replace(' arrives',''))} <b>${e.yr}</b></button>`).join('');
   all('[data-year]').forEach(b=>b.onclick=()=>{stop();select(+b.dataset.year)});
   const hit=rows=>rows.find(r=>deflate(cpNw(r),r.yr)>=target)?.yr;
   function outcome(){
@@ -265,7 +259,7 @@ const Astra=(()=>{
   });
   el('#as-reset').onclick=()=>{stop();draft=defaults();update(true)};
   const resize=new ResizeObserver(draw);resize.observe(plot);
-  cleanup.push(()=>{clearInterval(playing);cancelAnimationFrame(frame);resize.disconnect()});
+  cleanup.push(()=>{clearTimeout(playing);cancelAnimationFrame(frame);resize.disconnect()});
   update(true);
  }
  // October opens the next planning cycle. Dates and ledger windows use New York time.
@@ -327,14 +321,16 @@ const Astra=(()=>{
   const main=upcoming&&prev?note(`${yr} spending · ${signed(plan-prev.totEFull)} vs ${yr-1}`,`${driver?label(driver.k)+' '+signed(driver.d)+'/yr. ':''}${action}`,budgetButton):
    note(over.length&&complete?label(over[0].key)+' · '+amount(over[0].actual-over[0].planned)+'/mo over':'Cash plan',over.length&&complete?'Largest monthly overage versus the annual average budget. Review irregular purchases first.':action,budgetButton);
   const fmt=(l,v)=>`<div><span>${l}</span><strong>${v}</strong></div>`;
+  const previous=Array.from(section.querySelectorAll('.as-band i'),i=>Number(i.style.flexGrow));
+  const mix=shares([r.hFull+r.upkeepFull,r.tuFull+r.ccFull,plan-r.hFull-r.upkeepFull-r.tuFull-r.ccFull]);
   section.innerHTML=`<div class="as-top"><h2>Year ahead</h2><div class="as-tabs">${choices.map(x=>`<button data-annual="${x.yr}" aria-pressed="${yr===x.yr}">${x.yr}</button>`).join('')}</div></div>
    <div class="as-year-body"><div class="as-year-plan"><div class="as-kicker">${yr} plan ${personal.length?' · '+personal.join(' · '):'· Full year'}</div>
    <div class="as-annual-fig" data-negative="${r.flowFull<0}">${fmt('Net cash pay',money(r.incFull))}${fmt('Spending',money(plan))}${fmt('Net incl. stock',signed(r.flowFull))}</div>
-   <div class="as-band" aria-hidden="true">${[r.hFull+r.upkeepFull,r.tuFull+r.ccFull,plan-r.hFull-r.upkeepFull-r.tuFull-r.ccFull].map((v,i)=>`<i style="flex:${Math.max(0,v)}"></i>`).join('')}</div>
-   <div class="as-band-key">${['Home','Care + school','Other'].map((l,i)=>`<span>${l} ${money([r.hFull+r.upkeepFull,r.tuFull+r.ccFull,plan-r.hFull-r.upkeepFull-r.tuFull-r.ccFull][i])}</span>`).join('')}</div></div>${upcoming?main+tracking:tracking+main}</div>
+   ${mix?`<div class="as-band" aria-hidden="true">${mix.map(v=>`<i style="flex:${v}"></i>`).join('')}</div>
+   <div class="as-band-key">${['Home','Care + school','Other'].map((l,i)=>`<span>${l} ${money(mix[i]*plan)}</span>`).join('')}</div>`:''}</div>${upcoming?main+tracking:tracking+main}</div>
    ${cashClosing?`<p class="as-issue">Home closing · ${amount(cashClosing)} separate from spending.</p>`:''}
    <details><summary>${yr} breakdown & next steps</summary>
-   <div class="as-break"><div>${fmt('Monthly spending plan',monthly(plan))}${fmt('Household gross income',amount(r.gross))}${r.bizOverhead?fmt('Business overhead',amount(r.bizOverhead)):''}${r.preTax?fmt('Pre-tax deductions',amount(r.preTax)):''}${fmt('Income & payroll taxes',amount(r.tax))}${fmt('After-tax income incl. equity',amount(r.netTC))}${fmt('Net stock income',amount(r.netTC-r.incFull))}${fmt('Cash after spending',amount(margin))}${fmt('Net incl. stock after spending',amount(r.flowFull))}${fmt('Year-end net worth '+(cockpitExRet?'ex-retirement':'incl. retirement'),amount(cpNw(r)))}
+   <div class="as-break"><div>${fmt('Monthly spending plan',monthly(plan))}${fmt('Household gross income',amount(r.gross))}${r.bizOverhead?fmt('Business overhead',amount(r.bizOverhead)):''}${r.preTax?fmt('Pre-tax deductions',amount(r.preTax)):''}${fmt('Income & payroll taxes',amount(r.tax))}${fmt('After-tax income incl. equity',amount(r.netTC))}${fmt('Net stock income',amount(r.netTC-r.incFull))}${fmt('Cash after spending',amount(margin))}${fmt('Net incl. stock after spending',amount(r.flowFull))}${fmt('Year-end liquid assets incl. Stripe',amount(r.liquidAssets))}${fmt('Year-end net worth '+(cockpitExRet?'ex-retirement':'incl. retirement'),amount(cpNw(r)))}
    <button data-open-year>Explore ${yr} ${icon('expand')}</button></div><div>
    <b>${upcoming?'Biggest changes from '+(yr-1):'Where to look first'}</b>
    ${upcoming&&prev?changes.slice(0,4).map(x=>fmt(label(x.k),signed(x.d)+'/yr')).join(''):complete&&over.length?over.slice(0,4).map(x=>fmt(label(x.key),signed(x.actual-x.planned)+'/mo')).join(''):'<p>'+action+'</p>'}
@@ -343,6 +339,7 @@ const Astra=(()=>{
    ${openMonth?'<p>'+openMonth+'Excluded from the pace calculation.</p>':''}
    ${actual?.unmappedTotal?`<p>${amount(actual.unmappedTotal)} of ${now} spending is unmapped and included in the total.</p>`:''}
    <p>Plan figures are for the full calendar year in nominal dollars. Tracking compares verified closed months against an even monthly budget. Seasonal costs can shift the pace.</p></div></div></details>`;
+  if(previous.length&&mix)redistribute(section.querySelector('.as-band'),previous);
   for(const b of section.querySelectorAll('[data-annual]'))b.onclick=()=>{annualChoice=Number(b.dataset.annual);yearAhead(section,R);section.querySelector('[aria-pressed=true]')?.focus({preventScroll:true})};
   section.querySelector('[data-budget]').onclick=()=>{_budgetYear=yr;experienceUtility('today','budget')};
   section.querySelector('[data-spend]').onclick=()=>experienceUtility('today','spending');
@@ -353,6 +350,7 @@ const Astra=(()=>{
  function render(R){
   cleanup.forEach(f=>f());cleanup=[];
   navigation();
+  if(activeTab!=='cockpit')previousMix=null;
   if(activeTab==='cockpit'){
    const root=document.querySelector('.cockpit');
    if(!root?.querySelector('.cp-position')||!R?.length)return;
@@ -363,5 +361,5 @@ const Astra=(()=>{
    yearAhead(section,R);
   }
  }
- return {render,trial,annualData,refreshYear(){const el=document.querySelector(".as-year");if(el)yearAhead(el,run(P).R)}};
+ return {render,trial,annualData,shares,refreshYear(){const el=document.querySelector(".as-year");if(el)yearAhead(el,run(P).R)}};
 })();

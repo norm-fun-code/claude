@@ -80,15 +80,14 @@
     return out;
   }
 
-  const matrixRates=[.10,.15,.20,.25,.30];
-  function valuationMatrix(p,rows,firstYear,openingVestFraction){
-    const sy=p.planStartYear||2026;
-    const c={...setup(p),...p.stripeGrants};
-    const anchorYear=Math.max(sy,firstYear-1);
+  // Scale the plan's relative price index with a real, dated tender quote. Both
+  // displays use the same quote, including after a calendar-year rollover.
+  function shareBasis(p,end,freeze=false){
+    const sy=p.planStartYear||2026,c={...setup(p),...p.stripeGrants};
     const quoted=c.matrixSharePrice;
     const quoteYear=Number.isInteger(quoted?.year)&&quoted.year>=2000&&quoted.year<=2100?quoted.year:sy;
-    const historicalPrices=Object.fromEntries(Object.entries(c.prices||{}).filter(([year])=>Number(year)<=anchorYear));
-    const history=pricePath({...p,stripeGrants:{...c,prices:historicalPrices}},Math.min(sy,quoteYear),Math.max(anchorYear+1,quoteYear));
+    const prices=freeze?Object.fromEntries(Object.entries(c.prices||{}).filter(([year])=>Number(year)<=end)):c.prices;
+    const history=pricePath({...p,stripeGrants:{...c,prices}},Math.min(sy,quoteYear),Math.max(end,quoteYear));
     const quotedPrice=positiveMatrixPrice(quoted?.price);
     // Older manual plans used $1 for a relative price index. A rolled-forward index
     // can have a higher value while retaining that $1 mark in its price history.
@@ -96,6 +95,30 @@
     const existingPrice=positiveMatrixPrice(c.prices?.[c.priceYear]?.tender)||positiveMatrixPrice(c.referenceTender);
     const priced=Boolean(quotedPrice||(!relativeTender&&existingPrice));
     const scale=quotedPrice?quotedPrice/history[quoteYear].tender:1;
+    return {quoteYear,quotedPrice,priced,scale,path:history,referencePrice:priced?history[quoteYear].tender*scale:null};
+  }
+
+  function tenderSchedule(p,rows){
+    const sy=p.planStartYear||2026;
+    const basis=shareBasis(p,sy+10);
+    const plans=rows.filter(r=>r.yr>sy&&r.yr<=sy+10).map(row=>{
+      const year=row.yr,price=basis.path[year];
+      const tender=basis.priced?price.tender*basis.scale:null;
+      const may=basis.priced?price.grant*basis.scale:null;
+      const stock=Math.max(0,finite(row.sGross));
+      const gross=may?stock/may:null;
+      const net=gross===null?null:gross*(1-Math.min(1,Math.max(0,finite(row.sVestRate))));
+      return {year,tender,may,valuation:price.valuation,stock,gross,net,ending:row.sEnd,rate:returnFor(p,year-1)};
+    });
+    return {...basis,plans};
+  }
+
+  const matrixRates=[.10,.15,.20,.25,.30];
+  function valuationMatrix(p,rows,firstYear,openingVestFraction){
+    const sy=p.planStartYear||2026;
+    const c={...setup(p),...p.stripeGrants};
+    const anchorYear=Math.max(sy,firstYear-1);
+    const {quoteYear,quotedPrice,priced,scale,path:history}=shareBasis(p,anchorYear,true);
     const anchor=history[anchorYear];
     // When the plan only has a relative share-price index, use the February
     // 2026 tender as the matrix's company valuation reference.
@@ -113,10 +136,7 @@
     let openingShares=Math.max(0,finite(p.startingStripeEquity))/(history[sy].tender*scale);
     for(const row of rows.filter(row=>row.yr<firstYear)){
       const {yr}=row;
-      const feb=history[yr].tender;
-      const may=priced&&positiveMatrixPrice(c.prices?.[yr]?.grant)
-        ?history[yr].grant
-        :feb*(history[yr+1].tender/feb)**(4/12);
+      const may=history[yr].grant;
       openingShares+=vest(row,may*scale).netNewShares;
     }
     const years=rows.filter(row=>row.yr>=firstYear&&row.yr<firstYear+10);
@@ -125,12 +145,16 @@
       let shares=openingShares;
       return years.map(row=>{
         const elapsed=row.yr-anchorYear;
-        const mayPrice=anchor.tender*scale*shareGrowth**(elapsed+4/12);
+        // The May award uses that February's price. Later appreciation changes
+        // the December value, never the size of the award. Scenario columns
+        // keep a fixed CAGR independent of the plan's future price overrides.
+        const mayPrice=anchor.tender*scale*shareGrowth**elapsed;
+        const tenderValuation=valuationBase*(1+rate)**(row.yr-valuationYear);
         const yearEndPrice=anchor.tender*scale*shareGrowth**(elapsed+11/12);
         const yearEndValuation=valuationBase*(1+rate)**(row.yr-valuationYear+11/12);
         const received=vest(row,mayPrice);
         shares+=received.netNewShares;
-        return {year:row.yr,rate,...received,mayPrice,yearEndPrice,yearEndValuation,shares,value:shares*yearEndPrice};
+        return {year:row.yr,rate,...received,mayPrice,tenderValuation,yearEndPrice,yearEndValuation,shares,value:shares*yearEndPrice};
       });
     });
     return {priced,quoteYear,quotedPrice,referencePrice:priced?history[quoteYear].tender*scale:null,
@@ -259,7 +283,7 @@
     return out;
   }
 
-  const api={active,throughYear,usesGrants,manualComp,manualYear,prefillManual,setup,award,returnFor,pricePath,valuationMatrix,validate,compile,dates,
+  const api={active,throughYear,usesGrants,manualComp,manualYear,prefillManual,setup,award,returnFor,pricePath,tenderSchedule,valuationMatrix,validate,compile,dates,
     FACT_KEYS,stripFacts,withFacts};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.StripeGrants=api;
 })(typeof window!=='undefined'?window:this);
