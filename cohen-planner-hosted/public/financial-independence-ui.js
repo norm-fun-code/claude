@@ -106,7 +106,7 @@ async function fiSave(){
 }
 let fiReturnsChart=null,fiLongView=false;
 const fiRateLabel=r=>Number((100*r).toFixed(3))+'%';
-const fiTint=r=>r===.05?'#a46326':r===.075?'#10675c':r===.1?'#446999':'#644a7d';
+const fiTint=r=>r===.05?'#ffc685':r===.075?'#74efe0':r===.1?'#91b5ff':'#c2a5ff';
 const fiZoom=c=>Math.max(c.normBirthYear+65,c.transitionYear+10);
 function fiOutcome(a){
  const {c,plan,failYear}=a,end=plan.planEndYear;

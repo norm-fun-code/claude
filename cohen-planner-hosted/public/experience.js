@@ -222,7 +222,7 @@ function renderLifeTimeline(R){
     <section class="ex-panel life-year-panel"><div class="ex-panel-head"><div><span class="ex-kicker">THE SELECTED YEAR</span><h3 id="lifeChapter"></h3></div><span class="ex-context-pill" id="lifeHome"></span></div><div id="lifeFamily" class="life-family"></div><div id="lifeMetrics" class="ex-answer-band"></div><div id="lifeCashBridge" class="ex-cash-bridge"></div><div id="lifeInsight" class="life-insight"></div><div class="life-year-actions"><button class="ui-btn" onclick="_budgetYear=lifeYear;experienceUtility('today','budget')">Inspect this year’s budget ↗</button><button class="ui-btn" onclick="decisionYear=lifeYear;_homeView='explore';experienceUtility('home')">Test a decision ↗</button><button class="ui-btn" onclick="cockpitQuestion('Review '+lifeYear+' in my current plan. Explain cash pay, spending, required asset sales and the assumptions most worth checking.')">Ask the advisor ↗</button></div></section>
     <details class="ex-detail"><summary>All life milestones</summary><div class="ex-detail-body life-events">${events.map(e=>`<button onclick="lifeSelectYear(${e.yr})"><strong>${e.yr}</strong><span>${experienceEscape(e.label)}${e.extra?' +'+e.extra:''}</span></button>`).join('')}</div></details>
     <details class="ex-detail"><summary>What this projection includes</summary><div class="ex-detail-body"><p>Year-end wealth includes diversified liquid investments, vested Stripe, home equity, other modeled assets and, when selected, retirement, less debt. Cash flow shows whole-year after-tax cash pay and spending; equity sales can fund a shortfall. First-year balances grow only for the period after the opening observation. Returns are assumptions. Employment and contributions continue through the modeled horizon; this is not a retirement withdrawal simulation.</p><button class="ui-btn" onclick="setSubView('table')">Open annual table</button></div></details></div>`;
-  const colors={total:'#315c45',liquid:'#829575',cash:'#366855',spend:'#a47f50'};
+  const colors={total:'#6ceada',liquid:'#b7a7ff',cash:'#6deac7',spend:'#ffbe80'};
   const datasets=lifeMode==='wealth'?[
     {label:cockpitExRet?'Net worth · excludes retirement':'Total net worth · incl. retirement',data:R.map(r=>deflate(experienceTimelineWealth(r),r.yr)),borderColor:colors.total,fill:true,backgroundColor:ctx=>{const ch=ctx.chart,area=ch.chartArea;if(!area)return 'rgba(72,106,76,.06)';const g=ch.ctx.createLinearGradient(0,area.top,0,area.bottom);g.addColorStop(0,'rgba(72,106,76,.18)');g.addColorStop(1,'rgba(72,106,76,0)');return g;}},
     {label:'Investable assets · incl. Stripe',data:R.map(r=>deflate(experienceInvestableAssets(r),r.yr)),borderColor:colors.liquid,borderDash:[4,4]}]:[
@@ -485,6 +485,7 @@ function experienceEnhance(R){
   officeProjection(R);
   experienceChartFormatting();
   experienceLocation();
+  if(typeof Astra!=='undefined')Astra.render(R);
   document.body.dataset.experience='cockpit';
   if(activeTab!=='home'||_homeView!=='independence'){
    if(typeof fiReturnsChart!=='undefined'&&fiReturnsChart){fiReturnsChart.destroy();fiReturnsChart=null;}
@@ -670,7 +671,7 @@ function experienceSpendingVisual(){
  if(pace){stage.append(pace);pace.hidden=spendingStoryView!=='month';}
  const supporting=[...w.children].filter(n=>n!==stage&&!n.classList.contains('ex-heading'));
  if(supporting.length){const detail=experienceFold(w,supporting,'Details','spending-details');detail.addEventListener('toggle',()=>{if(detail.open)charts.spendingMonths?.resize?.();});}
- if(spendingStoryView==='trend'&&charts.spendingLtm){const ch=charts.spendingLtm;for(const axis of Object.values(ch.options.scales||{})){if(axis.ticks)axis.ticks.color='#52666c';if(axis.grid)axis.grid.color='#d6dfdf';}if(ch.options.plugins?.legend?.labels)ch.options.plugins.legend.labels.color='#334b53';ch.resize?.();ch.update('none');}
+ if(spendingStoryView==='trend'&&charts.spendingLtm){const ch=charts.spendingLtm;for(const axis of Object.values(ch.options.scales||{})){if(axis.ticks)axis.ticks.color='#9caec6';if(axis.grid)axis.grid.color='#28374e';}if(ch.options.plugins?.legend?.labels)ch.options.plugins.legend.labels.color='#c6cff1';ch.resize?.();ch.update('none');}
  const coverage=document.createElement('p');coverage.className='so-source-note';
  const verified=_spend.coverage?.completeMonths?.length||0;
  coverage.textContent=`Monarch · ${closed.length} past months with records · ${verified} verified full months${_spend.state?.lastError?' · an import error needs review':''}.`;
@@ -785,15 +786,15 @@ function experiencePendingSuggestions(plan,year){
 }
 
 function experienceChartFormatting(){
-  if(typeof Chart!=='undefined'&&Chart.defaults)Chart.defaults.color='#64705d';
+  if(typeof Chart!=='undefined'&&Chart.defaults)Chart.defaults.color='#b0bdd3';
   for(const chart of Object.values(charts)){
     if(!chart?.options)continue;
     for(const axis of Object.values(chart.options.scales||{})){
-      if(axis.ticks)axis.ticks.color='#65705f';
-      if(axis.grid)axis.grid.color='rgba(38,65,40,.09)';
-      if(axis.title)axis.title.color='#53634c';
+      if(axis.ticks)axis.ticks.color='#99abc1';
+      if(axis.grid)axis.grid.color='rgba(146,182,215,.12)';
+      if(axis.title)axis.title.color='#b1c4d9';
     }
-    if(chart.options.plugins?.legend?.labels)chart.options.plugins.legend.labels.color='#53634c';
+    if(chart.options.plugins?.legend?.labels)chart.options.plugins.legend.labels.color='#b1c4d9';
     chart.update?.('none');
   }
 }
@@ -879,9 +880,9 @@ let flowChartSerial=0;
 function flowPicture(data,divisor){
  const prefix="sk"+(++flowChartSerial)+"-";
  const esc=experienceEscape,fmt=v=>experienceMoney(v/divisor),exact=v=>UI.money(v/divisor,{exact:true});
- const colors=['#64776b','#ac8056','#597951'],src='#397566',pool='#275542';
+ const colors=['#a18cf0','#ffb48a','#69d5ae'],src='#59e8da',pool='#88b4ff';
  const pos=a=>a.filter(x=>Number.isFinite(x[1])&&x[1]>.000001);
- const ins=pos(data.inputs),groups=data.groups.map(([name,lines],i)=>({name,lines:pos(lines).sort((a,b)=>b[1]-a[1]),color:name==='Spending'?'#a87d53':name==='Remaining'?'#63835a':colors[i%3]})).filter(g=>g.lines.length);
+ const ins=pos(data.inputs),groups=data.groups.map(([name,lines],i)=>({name,lines:pos(lines).sort((a,b)=>b[1]-a[1]),color:name==='Spending'?'#b590ff':name==='Remaining'?'#63e1bc':colors[i%3]})).filter(g=>g.lines.length);
  const total=ins.reduce((n,x)=>n+x[1],0);if(!total)return '<p class="ex-chart-empty">No recorded flow for this period.</p>';
  const cols=[[],[],[],[]],edges=[];
  const node=(col,name,v,color)=>{const o={id:cols[col].length+'c'+col,name,v,color,col};cols[col].push(o);return o;};

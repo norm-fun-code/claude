@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Cohen | Private Office</title>
+<title>Astra · Cohen Family</title>
 <meta name="theme-color" content="#0a101c">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%237d76ff'/><stop offset='.55' stop-color='%235048d6'/><stop offset='1' stop-color='%237c3aed'/></linearGradient></defs><rect width='32' height='32' rx='7' fill='url(%23g)'/><path d='M6 21L13 14L17 18L26 8' stroke='%23fff' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/><circle cx='26' cy='8' r='2.4' fill='%23fff'/></svg>">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
@@ -432,6 +432,7 @@ body{background:transparent}
 <link rel="stylesheet" href="/ui.css">
 <link rel="stylesheet" href="/experience.css">
 <link rel="stylesheet" href="/financial-independence.css">
+<link rel="stylesheet" href="/astra.css">
 <script src="/ui.js"></script>
 <script src="/cockpit.js"></script>
 </head>
@@ -2372,18 +2373,18 @@ function renderPlanView({R,tT,tC,tTx,tS,dp,mm}){
     const ds=[
       {label:'Net worth ex-retirement'+(inflationView?' (real)':''),
        data:[startNwK-Math.round(Math.abs(Number(P.k401Start||0))/1000),...R.map(r=>deflK(r.nw,r.yr))],
-       borderColor:'#126550',backgroundColor:_areaGrad('#126550',.20,0),fill:true,tension:.35,
-       pointRadius:0,pointHoverRadius:5,pointBackgroundColor:'#126550',pointBorderColor:'#fff',
+       borderColor:'#69e6d1',backgroundColor:_areaGrad('#69e6d1',.20,0),fill:true,tension:.35,
+       pointRadius:0,pointHoverRadius:5,pointBackgroundColor:'#69e6d1',pointBorderColor:'#fff',
        borderWidth:2.5,borderCapStyle:'round'},
       {label:'Total net worth'+(inflationView?' (real)':''),
        data:[startNwK,...R.map(r=>deflK(r.netWorth,r.yr))],
-       borderColor:'#8f6931',backgroundColor:'transparent',fill:false,tension:.35,
-       pointRadius:0,pointHoverRadius:5,pointBackgroundColor:'#8f6931',pointBorderColor:'#fff',
+       borderColor:'#ffbf89',backgroundColor:'transparent',fill:false,tension:.35,
+       pointRadius:0,pointHoverRadius:5,pointBackgroundColor:'#ffbf89',pointBorderColor:'#fff',
        borderWidth:2,borderCapStyle:'round'},
       {label:'Home equity'+(inflationView?' (real)':''),
        data:[0,...R.map(r=>deflK(r.eq,r.yr))],
-       borderColor:'#477899',fill:false,tension:.35,pointRadius:0,pointHoverRadius:5,
-       pointBackgroundColor:'#477899',pointBorderColor:'#fff',borderWidth:1.5,borderDash:[4,3]},
+       borderColor:'#94aefb',fill:false,tension:.35,pointRadius:0,pointHoverRadius:5,
+       pointBackgroundColor:'#94aefb',pointBorderColor:'#fff',borderWidth:1.5,borderDash:[4,3]},
     ];
     if(_stressMode){
       const bear=run({...P,investReturn:Math.max(.02,P.investReturn-.02),expenseInflation:Math.min(.06,P.expenseInflation+.01)});
@@ -3332,6 +3333,7 @@ async function loadSpending(){
   }catch(e){_spend={error:e.message};}
   _spendLoading=false;
   if(_spendRefreshPending){_spendRefreshPending=false;return loadSpending()}
+  if(activeTab==='cockpit'&&typeof Astra!=='undefined')Astra.refreshYear();
   if(activeTab==='today'&&(_todayView==='spending'||_todayView==='budget'))render();
 }
 
@@ -7331,5 +7333,6 @@ window.onerror=function(msg,src,line,col,err){
 <script src="/financial-independence-ui.js"></script>
 <script src="/purchase-decision-ui.js"></script>
 <script src="/experience.js"></script>
+<script src="/astra.js"></script>
 </body>
 </html>
