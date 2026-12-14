@@ -4,7 +4,12 @@ const Astra=(()=>{
  const money=(v,exact=false)=>UI.money(v,{exact});
  const signed=v=>UI.money(v,{signed:true});
  const esc=UI.escapeHtml;
- const mark=`<svg viewBox="0 0 42 42" class="as-mark" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.55">${[0,60,120].map(a=>`<ellipse cx="21" cy="21" rx="8" ry="19" transform="rotate(${a} 21 21)"/>`).join('')}</g><circle cx="21" cy="21" r="2.6" fill="currentColor"/></svg>`;
+ // Two mature pines and a sapling sheltered by the open C.
+ const crest=`<path d="M54 4v17h-2C49 10 42 6 33 6 20 6 12 17 12 32s8 26 21 26c10 0 17-5 21-14l2 1c-3 10-12 16-24 16C15 61 3 50 3 32 3 15 16 3 33 3c8 0 12 3 16 3 2 0 3-1 3-2Z"/>
+  <path d="M24 14 18 28l3-1-5 10 4-1-5 8h7.5v5h3v-5H28l3-7-5-10 4 1Z"/>
+  <path d="M49 19 43 31l3-1-5 9 4-1-2 5h4.5v5h3v-5H58l-5-6 4 1-5-8 3 1Z"/>
+  <path d="M36.5 29 32 40l2-1-4 8h5v4h3v-4h5l-4-8 2 1Z"/>`;
+ const mark=`<svg viewBox="0 0 62 64" class="as-mark" aria-hidden="true" fill="currentColor">${crest}</svg>`;
  const paths={
   cockpit:'M3 12C3 7 7 3 12 3s9 4 9 9-4 9-9 9-9-4-9-9ZM2 16Q4 10 12 11T22 8M15 7h.1',
   today:'M3 7a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2Z M3 10h18M7 15h4',
@@ -22,15 +27,21 @@ const Astra=(()=>{
  function navigation(){
   const rail=document.querySelector('.tabs');
   const logo=rail.querySelector('.ex-rail-label');
-  logo.innerHTML=mark+'<b>ASTRA</b>';logo.classList.add('as-logo');
+  logo.innerHTML=mark+'<span>Cohen</span>';logo.classList.add('as-logo');
+  if(!document.querySelector('link[rel="icon"]')){
+   const favicon=document.createElement('link');
+   favicon.rel='icon';
+   favicon.href='data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-5 -4 72 72" fill="#dbbd83"><rect x="-5" y="-4" width="72" height="72" rx="15" fill="#103b31"/>${crest}</svg>`);
+   document.head.append(favicon);
+  }
   rail.querySelectorAll('[role=tab]').forEach(btn=>{const svg=btn.querySelector('svg');if(svg&&paths[btn.dataset.tab])svg.outerHTML=icon(btn.dataset.tab)});
   rail.querySelector('.ex-rail-secondary').textContent='Portfolio & tools';
   const h=document.querySelector('.brand h1');
   const titles={cockpit:'Overview',projection:'Future',today:['budget','spending'].includes(_todayView)?'Spending':'Accounts',home:'Decisions',inputs:'Assumptions',advisor:'Advisor',stripe:'Stripe equity'};
-  h.innerHTML=`<span>Cohen Family</span><i>/</i>${titles[activeTab]||'Planner'}`;
-  h.setAttribute('aria-label','Cohen Family · '+titles[activeTab]);
+  h.textContent=titles[activeTab]||'Planner';
+  h.setAttribute('aria-label','Cohen Family · '+h.textContent);
   const mobile=document.querySelector('.hdr-right');
-  if(!mobile.querySelector('.as-mobile'))mobile.insertAdjacentHTML('afterbegin',`<button class="as-mobile" aria-label="Jump to a view" onclick="openPalette()">${mark}</button>`);
+  if(!mobile.querySelector('.as-mobile'))mobile.insertAdjacentHTML('afterbegin',`<button class="as-mobile" aria-label="Cohen Family · Jump to a view" onclick="openPalette()">${mark}</button>`);
  }
  // The only animated bars interpolate between two user-selected sets of values.
  function redistribute(band,from){

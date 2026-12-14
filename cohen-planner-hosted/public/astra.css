@@ -1,11 +1,10 @@
 /* Astra uses the planner's private office palette and type system. */
 @media screen {
 :root{--as-border:1px solid var(--bd);--as-surface:var(--s1);--as-glass:0 5px 20px #103b3105;--as-preview:#925c19}
-body .tabs .as-logo{display:flex;align-items:center;gap:10px;font:600 16px var(--body);letter-spacing:.2em}
-.as-mark{width:32px;height:32px;color:var(--brass)}
+@media(min-width:761px){body .tabs,body.home-view .tabs{top:14px}}
+body .tabs .as-logo{display:flex;align-items:center;gap:11px;font:500 23px/1 var(--display);letter-spacing:.12em;text-transform:uppercase}
+.as-mark{width:43px;height:44px;flex:none;color:var(--brass)}
 .as-mobile{display:none}
-.hdr .brand h1 i{color:#87a196;font:400 16px var(--body);margin:0 12px}
-.hdr .brand h1 span{color:var(--t3)}
 body .hdr .cmdk-trigger{display:inline-flex!important;align-items:center;order:-1;color:var(--t2)!important;background:none;border-color:transparent}
 body .hdr .cmdk-trigger kbd{background:var(--s2);color:var(--t2)}
 body[data-experience] :is(.ui-rise,.reveal,.hero-eyebrow .dot){animation:none}
@@ -141,14 +140,17 @@ body[data-experience] :is(.ui-rise,.reveal,.hero-eyebrow .dot){animation:none}
  .as-sim :is(.as-top,p,details){grid-column:1/-1}
  .as-sim .as-target{margin:12px 0 0}
  .as-stat svg{display:none}
- body .hdr .cmdk-trigger,.hdr .brand h1 :is(span,i){display:none!important}
+ body .hdr .cmdk-trigger{display:none!important}
+ body .hdr .hdr-right{position:relative}
+ body .hdr #syncStatus{position:absolute;top:calc(100% + 8px);right:6px;font:500 10px/12px var(--body);padding:0 6px;background:var(--bg);white-space:nowrap}
 }
 @media(max-width:760px){
  body[data-experience],body.home-view[data-experience]{padding:10px 12px calc(96px + env(safe-area-inset-bottom))}
  body .hdr,body.home-view .hdr{margin-bottom:11px}
  body .hdr .hdr-right{gap:5px}
+ body .hdr #syncStatus{top:calc(100% + 3px)}
  .as-mobile{display:grid;place-items:center;background:none;border:none;padding:2px 4px 2px 0}
- .as-mobile .as-mark{width:29px;height:29px}
+ .as-mobile .as-mark{width:33px;height:34px}
  body .hdr :is(.case-btn,#exMobileDetails,#officeTown){font-size:12px!important;border-radius:10px;padding:7px;min-height:39px;white-space:nowrap}
  body .hdr #officeTown{background:transparent;border:none;padding:5px}
 
@@ -197,7 +199,8 @@ body[data-experience] :is(.ui-rise,.reveal,.hero-eyebrow .dot){animation:none}
  .as-dates button{min-height:38px;flex:none;white-space:nowrap!important;padding-inline:10px}
 }
 @media(max-width:365px){
- body .hdr .as-mobile{display:none}
+ body .hdr .as-mobile{padding:0}
+ .as-mobile .as-mark{width:29px;height:30px}
  #chartArea .so-briefing .cp-position button.as-stat{padding:8px 10px}
  .as-year,.as-track,.as-sim{padding:14px}
  .as-read b{font-size:18px!important}
