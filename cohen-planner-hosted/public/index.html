@@ -1425,8 +1425,8 @@ function buildControls(){
   const balanceDate=(_ovw&&!_ovw.error&&_ovw.asOf)||monarchSnapshot?.syncedAt;
   const asOf=balanceDate?new Date(balanceDate):null;
     const dated=asOf&&Number.isFinite(asOf.getTime());
-    const src=manual?'Your figure — not tracking your accounts'
-      :r.following?`From your accounts${dated?' · '+PlannerTime.formatDate(asOf,{month:'short',day:'numeric'}):''}`
+    const src=manual?'Manual'
+      :r.following?(dated&&Date.now()-asOf.getTime()>7*86400000?'Refresh balances':'')
       :r.reason;
     return `<div class="sr">
       <div class="sh"><span class="sl">${r.label}</span><span class="sv">${fmtF(P[key]||0)}</span></div>
@@ -1434,8 +1434,8 @@ function buildControls(){
         ? `<input type="text" inputmode="numeric" id="s_${key}" value="${fmtF(P[key]||0)}" onchange="UTxt('${key}',this.value,this)" onkeydown="if(event.key==='Enter')this.blur()" style="width:100%;padding:6px 9px;border:1px solid var(--bd);border-radius:6px;background:var(--s1);color:var(--tx);font-family:'SF Mono',monospace;font-size:11px;outline:none">`
         : ''}
       <div class="s-src" data-state="${manual?'manual':r.following?'live':'held'}">
-        <span>${advEscape(src)}</span>
-        <button type="button" onclick="setOpeningMode('${key}','${manual?'auto':'manual'}')">${manual?'Follow my accounts':'Set by hand'}</button>
+        ${src?`<span>${advEscape(src)}</span>`:''}
+        <button type="button" title="${r.following?'From your accounts':''}" onclick="setOpeningMode('${key}','${manual?'auto':'manual'}')">${manual?'Follow my accounts':'Set by hand'}</button>
       </div>
     </div>`;
   };
@@ -1480,7 +1480,6 @@ function buildControls(){
     </div>`;
   }
   if(StripeGrants.active(P))normBody+=`<p class="sg-note">${Number.isFinite(StripeGrants.throughYear(P))?'Calculated through '+StripeGrants.throughYear(P)+' · Manual from '+(StripeGrants.throughYear(P)+1):'All years calculated from Stripe awards'}. Grant-year cash inputs are the pre-QCA baseline. Manual-year inputs include all cash and stock compensation.</p>`;
-  normBody+=`<p class="sg-note" style="margin:0 0 8px">${P.optimisticVestShare?'Cash follows the saved Base case. Stock inputs are face values; half is repriced over eight quarterly vests in projections.':'Set annual cash and stock compensation below. Growth rates apply to later years without a manual override.'}</p>`;
   normBody+=`<div style="height:1px;background:var(--bd);margin:7px 0 5px"></div>`;
   normBody+=s('Cash growth (2038+)','normGrowth',0,.10,.005,v=>(v*100).toFixed(1)+'%');
   if(!StripeGrants.active(P)||Number.isFinite(StripeGrants.throughYear(P)))normBody+=s('Stock growth (2038+)','normStockGrowth',0,.20,.005,v=>(v*100).toFixed(1)+'%');
@@ -1576,7 +1575,7 @@ function buildControls(){
           value="${((P.costBasisPct??.55)*100).toFixed(2)}" onchange="setPortfolioBasis(this)" onkeydown="if(event.key==='Enter')this.blur()"> %</span>
       </label>
       <p data-basis-example>${basisExample(P.costBasisPct??.55)}</p>
-      <small>Use total basis divided by the value of the same taxable investments. This estimate applies to modeled sales across the portfolio. Stripe and retirement accounts are separate.</small>
+      <small>Excludes Stripe and retirement accounts.</small>
     </div>`;
   bodies.returns=retBody;
 
@@ -2257,7 +2256,7 @@ function renderPlanView({R,tT,tC,tTx,tS,dp,mm}){
     // disabled, so there is nothing to type into and wonder why it did nothing.
     if(_demoMode){
       const c=document.querySelector('.adv-composer');
-      if(c)c.innerHTML=`<p class="adv-demo-note">An example answer, worked out from this demo household's projection. Live questions are off in the demo — nothing is sent anywhere.</p>`;
+      if(c)c.innerHTML=`<p class="adv-demo-note">Demo · Live chat off</p>`;
     }
     return
   }
@@ -2296,16 +2295,15 @@ function renderPlanView({R,tT,tC,tTx,tS,dp,mm}){
     // changes is the year-end BALANCES beside them, and that is what the note now says.
     const stubRow=R.find(r=>r.stubFrac!=null&&r.stubFrac<1);
     const stubPct=stubRow?Math.round(stubRow.stubFrac*100):0;
-    const openNote=' · click any Expenses figure to see what makes it up · select a year to highlight its row';
-    const stubNote=stubRow?` · <strong>${stubRow.yr} is shown as a full year</strong>, like every row. Your plan opened ${advEscape(String(P.observedOn||'').slice(0,10)||'partway through it')}, so that year's closing balances grow from only the ${stubPct}% after that date — the months before it are already inside your opening balances.`:'';
-    ca.innerHTML=`<div class="polish-table-note">Year-end projections · ${inflationView?`<strong>today's dollars</strong> (${P.planStartYear||2026} purchasing power)`:'future dollars'} · scroll for all columns · net worth ${cockpitExRet?'excludes':'includes'} retirement${openNote}${stubNote}</div><div class="tw polish-year-table" tabindex="0" aria-label="Annual projection details"><table><thead><tr>${cols.map(x=>`<th${FLOW_START.has(x)?' class="flow-start"':''}>${x}</th>`).join('')}</tr></thead><tbody>${R.map(r0=>{
+    const stubNote=stubRow?`${stubRow.yr} income is shown as a full year. The closing balances grow from only the ${stubPct}% remaining.`:'';
+    ca.innerHTML=`<div class="polish-table-note">Year-end projections · ${inflationView?`<strong>today's dollars</strong> (${P.planStartYear||2026} purchasing power)`:'future dollars'} · Net worth ${cockpitExRet?'excludes':'includes'} retirement</div><div class="tw polish-year-table" tabindex="0" aria-label="Annual projection details"><table><thead><tr>${cols.map(x=>`<th${FLOW_START.has(x)?' class="flow-start"':''}>${x}</th>`).join('')}</tr></thead><tbody>${R.map(r0=>{
       const r=deflateRow(r0);
       const bg=P.housingMode!=='rent'&&r.yr===P.homePurchaseYear?'rgba(191,105,0,.06)':r.tu>150000?'rgba(205,61,100,.04)':'';
       const dash=v=>v>0?fmt(v):'—';
       const stub=r.stubFrac!=null&&r.stubFrac<1;
       const open=_expOpenYears.has(r.yr);
       return `<tr style="background:${bg}">`+
-        `<td class="yr-cell">${r.yr}${stub?`<small class="yr-note" title="These figures cover the whole of ${r.yr}. The plan opened partway through it, so the closing balances grow from only the ${Math.round(r.stubFrac*100)}% after that date — the earlier months are already in your opening balances.">opened mid-yr</small>`:''}</td>`+
+        `<td class="yr-cell">${r.yr}${stub?`<small class="yr-note" title="${stubNote}">opened mid-yr</small>`:''}</td>`+
         `<td style="color:var(--b)">${fmt(r.normCash)}</td>`+
         `<td style="color:var(--link)">${dash(r.normStock)}</td>`+
         `<td style="font-weight:600" title="Cash + stock — the W-2 figure taxes are computed on">${fmt(r.normG)}</td>`+
@@ -2936,13 +2934,12 @@ function alertCard(a){
     </header>
     <h3>${e(a.title)}</h3>
     <p class="wl-why">${e(a.significance)}</p>
-    <div class="wl-evidence">
-      <span class="ui-eyebrow">The numbers behind this</span>
+    <details class="wl-evidence"><summary>See the numbers</summary>
       ${a.evidence.map(x=>`<div class="wl-row">
         <span>${e(x.label)}</span>
         <span><strong class="ui-num">${e(String(x.value))}</strong><small>${e(x.source)}</small></span>
       </div>`).join('')}
-    </div>
+    </details>
     <p class="wl-do"><strong>What to do</strong>${e(a.action)}</p>
     <footer>
       <button class="ui-btn ui-btn-primary" onclick="askAboutAlert('${a.key}')">${UI.icon('spark')}Ask the advisor</button>
@@ -3007,7 +3004,7 @@ function renderWatchTab(R,P){
   if(_inboxError){
     h+=`<div class="wl-banner" data-tone="critical">
       <p>${advEscape(_inboxError)}</p>
-      <p><strong>This is not an all-clear.</strong> Nothing was checked, so nothing can be said about whether the plan is on track.</p>
+      <p><strong>Checks unavailable.</strong> Try again.</p>
       <button class="ui-btn ui-btn-primary" onclick="loadInbox(true)">Try again</button></div>`;
     ca.innerHTML=h+`</div>`;return;
   }
@@ -3018,10 +3015,10 @@ function renderWatchTab(R,P){
 
   // Coverage first, before any finding — what ran, when, and how completely.
   h+=`<div class="wl-coverage ui-rise ui-rise-2">
-    <span>Through December ${PlannerTime.year(d.generatedAt)}</span>
-    <span>${d.checksRun} of ${d.checksTotal} checks ran${missing?' · data gaps':''}</span>
+    <span>${PlannerTime.year(d.generatedAt)}</span>
+    ${missing?'<span>Partial coverage</span>':''}
     <span>${d.counts.open} open${d.counts.suppressed?` · ${d.counts.suppressed} silenced`:''}</span>
-    <span title="${advEscape(PlannerTime.formatDate(d.generatedAt))}">Checked ${Number.isFinite(Date.parse(d.generatedAt))?PlannerTime.formatDate(d.generatedAt,{month:'short',day:'numeric'}):'Update time unavailable'}</span>
+    ${PlannerTime.day(d.generatedAt)!==PlannerTime.day()?'<span>Re-check for today’s alerts</span>':''}
   </div>`;
   if(failed||d.checksRun<d.checksTotal)h+=`<div class="wl-banner" data-tone="warning">
       <p><strong>This is a partial picture.</strong> ${missing?'Missing inputs limited coverage. Review the data gaps below.':''} ${failed||d.checksRun<d.checksTotal?'Some checks could not run.':''}</p></div>`;
@@ -3094,17 +3091,17 @@ function renderWatchTab(R,P){
   }
 
   if(d.documentRequests&&d.documentRequests.length){
-    h+=`<section class="wl-needs"><span class="ui-eyebrow">To go further, these are needed</span>
+    h+=`<details class="wl-fold"><summary>Documents to review</summary>
       ${d.documentRequests.map(r=>`<div style="padding:6px 0;border-top:1px solid var(--bd);font-size:10px;line-height:1.55">
         <div style="color:var(--tx);font-weight:600">${advEscape(r.label)}</div>
         <div style="color:var(--t2);margin-top:2px">${r.reasons.map(advEscape).join(' ')}</div></div>`).join('')}
-      <div style="font-size:9px;color:var(--t3);margin-top:8px;line-height:1.5">Nothing read off a document is used until you have reviewed each value.</div>
-    </div>`;
+      <div style="font-size:9px;color:var(--t3);margin-top:8px;line-height:1.5">Values require your review.</div>
+    </details>`;
   }
 
   // ── Where each input came from ────────────────────────────────────────
   if(d.sources){
-    h+=`<details class="wl-fold"><summary>Where these checks got their data</summary>
+    h+=`<details class="wl-fold"><summary>Data sources</summary>
       <div style="margin-top:8px">${Object.entries(d.sources).map(([k,v])=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-top:1px solid var(--bd);font-size:9.5px">
         <span style="color:var(--t2)">${advEscape(k)}</span><span style="color:${v==='ok'?'var(--g)':'var(--a)'}">${advEscape(String(v))}</span></div>`).join('')}</div></details>`;
   }
@@ -3112,11 +3109,11 @@ function renderWatchTab(R,P){
   // ── Briefing ──────────────────────────────────────────────────────────
   if(_briefing){
     const c=_briefing.status==='current'?'var(--g)':_briefing.failing?'var(--r)':'var(--a)';
-    h+=`<section class="wl-brief"><span class="ui-eyebrow">Latest briefing</span>
+    h+=`<details class="wl-fold" ${_briefing.failing?'open':''}><summary>Daily briefing</summary>
       <div style="font-size:9.5px;color:${c};line-height:1.55;margin-bottom:${_briefing.hasBriefing?'8px':'0'}">${advEscape(_briefing.message||'')}</div>
       ${_briefing.coverageNote?`<div style="font-size:9.5px;color:var(--a);margin-bottom:7px">${advEscape(_briefing.coverageNote)}</div>`:''}
       ${_briefing.hasBriefing&&_briefing.briefing.narrative?`<div style="font-size:10.5px;color:var(--t2);line-height:1.65;white-space:pre-wrap">${advEscape(_briefing.briefing.narrative)}</div>`:''}
-    </div>`;
+    </details>`;
   }
 
   ca.innerHTML=h+`</div>`;
@@ -3154,7 +3151,6 @@ function renderOverviewTab(R,P){
     // which is the one place they are stated, on the one basis. Repeating them here, with their own copy
     // of the retirement switch, was a second opinion waiting to disagree. This screen is the accounts
     // behind them.
-    h+=`<p class="spend-caption" style="margin:0">Accounts behind your <a href="#" onclick="event.preventDefault();setTab('cockpit')">Overview</a>${d.asOf?`, read ${PlannerTime.formatDate(d.asOf,{month:'short',day:'numeric'})}`:''}.</p>`;
 
     // ── Anything unknown, said out loud ──
     if((sum.unknownBalance||[]).length){
@@ -3280,17 +3276,17 @@ function renderOverviewTab(R,P){
       } else {
         h+=`<div style="margin-top:6px">
           ${ch.components.filter(c=>c.key!=='netFlow').map(c=>`<div style="display:flex;justify-content:space-between;font-size:10.5px;padding:4px 0;border-bottom:1px solid var(--bd)">
-            <span style="color:var(--t2)">${advEscape(c.label)} <span style="font-size:8.5px;color:var(--t3)">· ${advEscape(c.detail)}</span></span>
+            <span style="color:var(--t2)">${advEscape(c.label)}</span>
             <span style="font-family:'SF Mono',monospace;color:${c.amount>=0?'var(--g)':'var(--tx)'}">${c.amount>=0?'+':'−'}${money(Math.abs(c.amount))}</span></div>`).join('')}
           <div style="display:flex;justify-content:space-between;font-size:10.5px;padding:6px 0 0">
             <span style="color:var(--t2)">${advEscape(ch.residual.label)}</span>
             <span style="font-family:'SF Mono',monospace;font-weight:700;color:${ch.residual.amount>=0?'var(--g)':'var(--r)'}">${ch.residual.amount>=0?'+':'−'}${money(Math.abs(ch.residual.amount))}</span></div>
-          <div style="font-size:9.5px;color:var(--t3);line-height:1.5;margin-top:4px">${advEscape(ch.residual.detail)}</div>
+          <details class="quiet-info"><summary>What’s included</summary><p>${advEscape(ch.residual.detail)}</p></details>
         </div>`;
       }
       if((ch.classDeltas||[]).length){
         h+=`<div style="margin-top:9px;padding-top:8px;border-top:1px solid var(--bd)">
-          <div style="font-size:8.5px;color:var(--t3);margin-bottom:4px">Where it landed — an observation, not an explanation</div>
+          <div style="font-size:8.5px;color:var(--t3);margin-bottom:4px">Change by asset class</div>
           ${ch.classDeltas.map(r=>`<div style="display:flex;justify-content:space-between;font-size:10px;padding:2px 0">
             <span style="color:var(--t2);text-transform:capitalize">${advEscape(r.cls)}</span>
             <span style="font-family:'SF Mono',monospace;color:${r.delta>=0?'var(--g)':'var(--r)'}">${r.delta>=0?'+':'−'}${money(Math.abs(r.delta))}</span></div>`).join('')}</div>`;
@@ -4177,7 +4173,7 @@ function renderBudgetTab(R,P){
 
   // ── The shape of the plan ──
   const years=R.length,tot=ph.reduce((t,p)=>t+p.years,0)||1;
-  const phasesHtml=`<section class="cp-card bd-phases"><div class="ps-head"><div><h3>The shape of the plan</h3><p>Saving hard first and drawing down later is the plan, not a problem. Click a stretch to jump to it.</p></div></div>
+  const phasesHtml=`<section class="cp-card bd-phases"><div class="ps-head"><div><h3>The shape of the plan</h3></div></div>
     <div class="bd-phasebar">${ph.map(p=>`<button type="button" class="bd-phase ${p.kind}${yr>=p.from&&yr<=p.to?' on':''}" style="flex:${p.years}" onclick="budgetYearSet(${p.from})" title="${p.kind==='save'?'Adding to savings':'Drawing on savings and Stripe'} ${p.from}–${p.to}: ${p.total>=0?'+':'−'}${fmt(Math.abs(p.total))}">
         <span>${p.kind==='save'?'Saving':'Drawing down'}</span><b>${p.from===p.to?p.from:p.from+'–'+String(p.to).slice(2)}</b><small>${p.total>=0?'+':'−'}${fmt(Math.abs(p.total))}</small></button>`).join('')}
       <i class="bd-here" style="left:${((yr-first+.5)/years*100).toFixed(2)}%" aria-hidden="true"></i></div></section>`;
@@ -4215,7 +4211,7 @@ function renderBudgetTab(R,P){
   const actLine=act?(()=>{const v=B.variance(row.totEFull/12,act.perMonth);const word=v.status==='on'?'on pace with the budget':`${Math.abs(v.pct*100).toFixed(0)}% ${v.status==='over'?'above':'below'} the budget`;
     return `<p class="bd-actual-sum ${v.status}">Actual spending so far in ${yr}: <strong>${fmtF(Math.round(act.perMonth))}/mo</strong> across ${act.months} closed month${act.months===1?'':'s'}, against a budget of <strong>${fmtF(Math.round(row.totEFull/12))}/mo</strong> — <b class="bd-pill ${v.status}">${word}</b>.${act.unmappedTotal>0?` ${fmtF(Math.round(act.unmappedTotal/act.months))}/mo is in categories not matched to a line (see below).`:''}</p>`})():(yr===PlannerTime.year()&&_spendLoading?`<p class="spend-caption" style="margin:10px 0 0">Reading your imported spending…</p>`:'');
   const stockLine=f.stockShare>=0.05?`<p class="spend-caption" style="margin:10px 0 0">${_lensPct(f.stockShare)} of ${yr}'s spending is paid by selling Stripe stock, the part that moves with the share price.${f.fromSavings>0?` ${fmt(f.fromSavings)} comes from savings.`:''}</p>`:'';
-  h+=`<section class="cp-card bd-buckets"><div class="ps-head"><div><h3>Where ${yr}'s money goes</h3><p>Spending, cash savings and retained equity are shown separately below.</p></div></div>
+  h+=`<section class="cp-card bd-buckets"><div class="ps-head"><div><h3>Where ${yr}'s money goes</h3></div></div>
     ${bucketBar}${actLine}${stockLine}</section>`;
 
   // ── Where this year's money comes from ──
@@ -4834,7 +4830,7 @@ function renderPortfolioTab(R,P){
    </div>
   </div>
   </details>
-  <div style="font-size:9px;color:var(--t3);padding:0 2px">Holdings from Monarch.${inv.periodStart&&inv.periodEnd?` Period: ${advEscape(String(inv.periodStart))} → ${advEscape(String(inv.periodEnd))}.`:''} ${periodIsReturn?'Portfolio return is Monarch’s contribution-aware performance for this window.':'Growth reprices today’s positions over the window; it is not a contribution-adjusted return and does not measure deposits or withdrawals.'} Holding movers show price movement applied to today’s position size.</div>
+  <details class="quiet-info"><summary>Return calculation</summary><p>${periodIsReturn?'Portfolio returns account for contributions.':'Growth uses today’s positions and excludes contributions and withdrawals.'} Price changes use current position sizes.</p></details>
 
   ${(()=>{
     // ── Portfolio analysis blurb ─────────────────────────────────────────────
@@ -5719,7 +5715,6 @@ function renderSensitivityTab(R,P,host){
   <div style="margin-top:10px;font-size:9px;color:var(--t3);display:flex;gap:14px;flex-wrap:wrap;padding:0 2px">
     <span style="display:flex;align-items:center;gap:3px"><span style="display:inline-block;width:10px;height:6px;background:var(--g);border-radius:2px;opacity:.85"></span>Increases final NW</span>
     <span style="display:flex;align-items:center;gap:3px"><span style="display:inline-block;width:10px;height:6px;background:var(--r);border-radius:2px;opacity:.85"></span>Decreases final NW</span>
-    <span>Sorted by impact. Open step sizes to adjust the comparison.</span>
   </div>
   </div>`;
 
@@ -6080,7 +6075,7 @@ function setTab(t){
 function renderInputsTab(){
   const ca=document.getElementById('chartArea'),controls=document.getElementById('controls');
   destroyCharts();
-  ca.innerHTML=`<div style="margin:2px 2px 14px"><h2>Plan assumptions</h2><p style="color:var(--t2);margin-top:6px">Changes apply to the selected case.</p></div>`;
+  ca.innerHTML=`<div style="margin:2px 2px 14px"><h2>Plan assumptions</h2></div>`;
   ca.appendChild(controls);controls.classList.add('inputs-panel');
   document.getElementById('summaries').innerHTML='';
 }
@@ -6601,7 +6596,7 @@ function advDecisionLog(draft){
  if(!root||_demoMode)return;
  if(!root.dataset.ready){
   root.dataset.ready='1';
-  root.innerHTML=`<h3>Decisions to revisit</h3><p>Keep the reasoning here. The Watchlist will flag the review date.</p>
+  root.innerHTML=`<h3>Decisions to revisit</h3>
    <details><summary>Record a decision</summary><form>
     <label>What did you decide?<input name="title" required maxlength="150" placeholder="Our childcare start date"></label>
     <label>Why?<textarea name="rationale" required maxlength="1000" rows="2" placeholder="What matters most, and what would change your mind?"></textarea></label>

@@ -166,7 +166,7 @@ describe('every single-figure net worth surface shows the total', () => {
     const ov = html.slice(html.indexOf('function renderOverviewTab('), html.indexOf('\n}\n', html.indexOf('function renderOverviewTab(')));
     expect(ov).not.toContain('money(ovNw)');
     expect(ov).not.toContain("tile('");
-    expect(ov).toContain("setTab('cockpit')");
+    expect(ov).not.toContain('Accounts behind your Overview');
     expect(html).not.toContain('money(ovLast)');
     expect(html).not.toContain('UI.money(series[series.length-1])');
     expect(html).not.toContain('const series=R.map(r=>r.nw+r.k401);');

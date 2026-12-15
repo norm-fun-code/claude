@@ -567,3 +567,14 @@ body[data-experience] :is(.ui-rise,.reveal,.hero-eyebrow .dot){animation:none}
  .office-receipt{grid-template-columns:1fr 1fr;font-size:12px}
  .office-receipt div:last-child{grid-column:1/-1}
 }
+
+/* Secondary information stays behind its label. */
+#chartArea .so-briefing .as-sky .cp-wealth .cp-source.cp-current{display:inline-flex;margin:0 0 0 12px;vertical-align:middle}
+#chartArea .so-briefing .as-sky .cp-source.cp-current button{justify-content:center;min-width:32px;min-height:32px}
+#chartArea .so-briefing .as-sky .cp-source button.cp-amber{color:var(--a)}
+#chartArea .office-watch{margin:0 0 14px;background:none;border:0}
+#chartArea .office-watch .office-log summary,.quiet-info summary,.wl-evidence summary{font:500 14px/1.45 var(--body);color:var(--accent);cursor:pointer;display:list-item;list-style:revert;padding:8px 0}
+#chartArea .office-watch .office-receipt{border:var(--as-border);border-radius:12px;background:var(--s1)}
+#chartArea .quiet-info p{color:var(--t2);font:400 14px/1.55 var(--body);margin:5px 0 12px}
+#chartArea .wl-evidence:not([open]){padding:0;background:none;border:0}
+#chartArea .sk-hint:empty,.as-sim>p:empty,.dr-changes:empty,#decisionSaveStatus:empty,.dr-control span[hidden],.office-meta:empty{display:none}

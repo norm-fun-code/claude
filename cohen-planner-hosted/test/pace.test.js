@@ -375,7 +375,7 @@ describe('the spending alert acts on the difference', () => {
     // attention on a decision that does not exist.
     const a = build([t('2026-09-08', 900, 'Clothing', 'H&M')]).alerts.find(x => x.kind === 'spendingPace');
     expect(a, 'a pace alert').toBeTruthy();
-    expect(a.action).toMatch(/not a new pattern/);
+    expect(a.action).toMatch(/no change is needed/);
     expect(a.driverExplain.kind).toBe('one-off');
     expect(a.significance).toMatch(/one-time H&M purchase/);
   });
@@ -384,7 +384,7 @@ describe('the spending alert acts on the difference', () => {
     const a = build([t('2026-09-03', 500, 'Dining', 'Via Carota'), t('2026-09-09', 450, 'Dining', 'Via Carota')])
       .alerts.find(x => x.kind === 'spendingPace');
     expect(a.driverExplain.kind).toBe('more of the same');
-    expect(a.action).toMatch(/a pattern rather than a surprise/);
+    expect(a.action).toMatch(/repeat spending at Via Carota/i);
   });
 
   it('carries the explanation on the alert so nothing re-derives it', () => {

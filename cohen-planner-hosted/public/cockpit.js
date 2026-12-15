@@ -158,7 +158,7 @@ function renderCockpit(R){
     <section class="cp-register" data-tense="now">
       <div class="cp-register-head">
         <span class="ui-eyebrow">Where you stand</span>
-        <div class="cp-source" role="status"><span class="${partial||stale||!available?'cp-amber':''}">${e(status)}</span>${dated?`<span>As of ${e(PlannerTime.formatDate(date,{month:'short',day:'numeric',year:'numeric'}))}</span>`:''}<button onclick="cockpitGo('overview')">Sources & accounts ↗</button></div>
+        <div class="cp-source" role="status">${partial||stale||!available||!dated?`<button class="cp-amber" onclick="cockpitGo('overview')">${e(status)} ↗</button>`:''}</div>
       </div>
     <section class="cp-position ui-rise" aria-label="Financial position">
       <div class="cp-wealth">

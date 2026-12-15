@@ -152,8 +152,8 @@ function fiReturnPanel(a){
    <div><span>Peak withdrawal</span><b>${a.peakYear?(Number.isFinite(a.peakRate)?fiRateLabel(Number(a.peakRate.toFixed(4))):'No available assets')+' · '+a.peakYear:'—'}</b><small>Share of accessible assets</small></div>
   </div>
   <p class="fi-downturn"><b>−30% market return in ${c.transitionYear}</b> · ${a.downturnFailYear?'First gap in '+a.downturnFailYear:'Funded through '+end}${!['base','downturn'].includes(c.stress)?' (tested separately)':''}</p>
-  <p>One rate from January ${c.transitionYear} for investments, including retirement and unsold Stripe. No new Stripe awards or vesting. Home equity is excluded.</p>
-  <small>Chart in nominal dollars · Lines stop at the first funding gap. Private assets enter when tradable.</small>
+  <p>Includes retirement and unsold Stripe. No new Stripe awards or vesting after exit.</p>
+  <small>Nominal dollars · Lines end at the first shortfall.</small>
  </section>`;
 }
 function fiDrawReturns(a){
@@ -227,7 +227,7 @@ function renderFinancialIndependence(){
   ?`<label>${label}<input type="number" aria-label="${label}" value="${value}" min="${(P.planStartYear||2026)+1}" max="${c.normBirthYear+c.normStopAge}" step="1" onchange="if(this.value)fiEdit('transitionYear',this.value);else this.value=this.defaultValue"></label>`
   :`<label>${label}<input type="text" inputmode="numeric" aria-label="${label}" value="${fiDollars(value)}" onfocus="this.value=String(${Number(value)});this.select()" onblur="fiIncomeBlur(this,'${key}',${Number(value)})" onkeydown="if(event.key==='Enter')this.blur()"></label>`;
  const fiSimpleSS='<label>Social Security assumption<select aria-label="Social Security assumption" onchange="fiEdit(\'ssLevel\',this.value)">'+[[1,'Full estimated benefits'],[.75,'75% of benefits'],[0,'No Social Security']].map(([v,t])=>'<option value="'+v+'" '+(c.ssLevel===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label>';
-host.innerHTML=`<section class="fi-panel fi-simple ${fiAdvanced?'fi-show-advanced':''}" aria-label="Financial Independence"><div class="fi-title"><div><span class="fi-eyebrow">FINANCIAL INDEPENDENCE</span><h2>Make work a choice.</h2><p>${fiEscape(scenarioName)} · ${typeof experienceTown==='function'?experienceTown(P.locationConfig):'Current location'} · unchanged lifestyle · through ${a.plan.planEndYear}</p></div><button class="fi-toggle" aria-pressed="${on}" onclick="fiSwitch()">${on?'Preview on':'Preview off'}</button></div>
+host.innerHTML=`<section class="fi-panel fi-simple ${fiAdvanced?'fi-show-advanced':''}" aria-label="Financial Independence"><div class="fi-title"><div><span class="fi-eyebrow">FINANCIAL INDEPENDENCE</span><h2>Make work a choice.</h2><p>${fiEscape(scenarioName)} · ${typeof experienceTown==='function'?experienceTown(P.locationConfig):'Current location'} · through ${a.plan.planEndYear}</p></div><button class="fi-toggle" aria-pressed="${on}" onclick="fiSwitch()">${on?'Preview on':'Preview off'}</button></div>
  ${on?fiReturnPanel(a):'<h3>Your original plan is unchanged.</h3>'}
  <details class="fi-safety-details" data-fi-detail="safety-report" ${opened.has('safety-report')?'open':''} ${!on?'hidden':''}>
  <summary>Funding details</summary>

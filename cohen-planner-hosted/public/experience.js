@@ -156,7 +156,7 @@ function experienceOverview(R){
   const workspace=cp.querySelector('.cp-workspace'),runway=cp.querySelector('section[aria-label="Cash runway and required Stripe sales"]');
   workspace?.querySelector('.cp-floor')?.remove();workspace?.querySelector('.cp-intelligence')?.remove();
   // Keep accounting and watchlist evidence reachable without repeating Future on the landing screen.
-  if(workspace){const fold=experienceFold(cp,[workspace],'Projection details & watchlist evidence','briefing-evidence');fold.addEventListener('toggle',()=>{if(fold.open)charts.cockpit?.resize?.();});}
+  if(workspace){const fold=experienceFold(cp,[workspace],'Projection details','briefing-evidence');fold.addEventListener('toggle',()=>{if(fold.open)charts.cockpit?.resize?.();});}
   if(runway){cp.append(runway);experienceFold(cp,[runway],'Liquidity runway & planned equity sales','overview-runway');}
   const signal=document.createElement('div');signal.className='so-watch-note';
   const priorities=_inbox?.priorities||[];
@@ -449,12 +449,12 @@ function renderFamilySize(rows,p){
     <td>${experienceMoney(b[key])}${key==='peak'&&b.peak?` <small>(${b.peakYear})</small>`:''}</td>
     <td>${signed(b[key]-a[key])}</td></tr>`).join('');
   const birthYears=n=>[p.kid1Birth,p.kid2Birth,p.kid3Birth,p.kid4Birth].slice(0,n).map(y=>Number(y)||'—').join(', ');
-  document.getElementById('chartArea').innerHTML=experienceHeader('DECISIONS','Family size','The first row compares after-tax cash pay less spending in the preview’s tightest cash year.')+`
+  document.getElementById('chartArea').innerHTML=experienceHeader('DECISIONS','Family size','')+`
     <section class="ex-panel">
-      <div class="ex-panel-head"><div><h3>Compare with your plan</h3><p>${first}–${last} · nominal dollars · preview only</p></div>
+      <div class="ex-panel-head"><div><h3>Compare with your plan</h3><p>${first}–${last} · nominal dollars</p></div>
       <div class="ex-segments" role="group" aria-label="Number of kids to compare">${[1,2,3,4].map(n=>`<button type="button" id="familySize${n}" aria-pressed="${n===alternative}" onclick="chooseFamilySize(${n})">${label(n)}</button>`).join('')}</div></div>
       <div class="tw" style="max-height:none"><table aria-label="Family size comparison"><thead><tr><th scope="col">Impact</th><th scope="col">${label(baseline)} · plan</th><th scope="col">${label(alternative)} · preview</th><th scope="col">Change</th></tr></thead><tbody>${body}</tbody></table></div>
-      <p class="ex-chart-caption">Preview birth years: ${birthYears(alternative)}. Uses your current location, housing and earnings assumptions. Home equity is included. Retirement is ${exRet?'excluded':'included'}.</p>
+      <p class="ex-chart-caption">Birth years · ${birthYears(alternative)}</p>
     </section>
     <details class="ex-detail"><summary>Annual costs and cash flow</summary><div class="ex-detail-body tw" style="max-height:none">
       <table aria-label="Family size impact by year"><thead><tr><th scope="col">Year</th><th scope="col">Preview childcare</th><th scope="col">Preview tuition</th><th scope="col">Other spending change</th><th scope="col">Total spending change</th><th scope="col">Take-home less spending change</th></tr></thead>
@@ -618,8 +618,8 @@ function experienceBudgetVisual(R){
  const hero=document.createElement('section');hero.className='ex-briefing ex-budget-briefing';hero.dataset.tone=tone;hero.dataset.state=act?(diff>0?'over':'under'):'plan';
  const headline=act?Math.abs(diff)<100?'Your spending pace is close to plan.':`Spending pace is ${displayed(Math.abs(diff))}${unit} ${diff>0?'above':'below'} plan.`:`Your ${yr} household spending plan.`;
  const future=yr>PlannerTime.year();
- const summary=future?PlannerSuggest.household(P,yr):act?`${act.months} closed months · through ${monthLabel(act.through)}`:'No comparable actuals';
- hero.innerHTML=`<div class="ex-briefing-copy"><span class="ex-kicker">YOUR BUDGET / THE READOUT</span><h2>${headline}</h2><p>${summary}</p>${future?'':`<div class="ex-budget-meter"><div><span>Planned ${displayed(plan)}${unit}</span><strong>${ratio==null?'Actuals unavailable':(ratio*100).toFixed(0)+'% of planned pace'}</strong></div><div class="ex-budget-meter-track"><i style="width:${ratio==null?0:Math.min(100,ratio/1.3*100)}%"></i><b style="left:${100/1.3}%" title="100% of plan"></b></div><small>Budget marker = 100% · scale ends at 130%${ratio>1.3?' (actual is above the scale)':''}</small></div>`}</div><div class="ex-briefing-stat"><span>${act?'Actual spending pace':'Planned household spending'}</span><strong>${displayed(act?act.perMonth:plan)}</strong><small>${mo?'Per month':act?'Annualized / year':'Per year'} · household total</small></div>`;
+ const summary=future?PlannerSuggest.household(P,yr):act?`Through ${monthLabel(act.through)}`:'No comparable actuals';
+ hero.innerHTML=`<div class="ex-briefing-copy"><span class="ex-kicker">YOUR BUDGET / THE READOUT</span><h2>${headline}</h2><p>${summary}</p>${future?'':`<div class="ex-budget-meter"><div><span>Planned ${displayed(plan)}${unit}</span><strong>${ratio==null?'Actuals unavailable':(ratio*100).toFixed(0)+'% of planned pace'}</strong></div><div class="ex-budget-meter-track"><i style="width:${ratio==null?0:Math.min(100,ratio/1.3*100)}%"></i><b style="left:${100/1.3}%" title="100% of plan"></b></div>${ratio>1.3?'<small>Above the 130% scale</small>':''}</div>`}</div><div class="ex-briefing-stat"><span>${act?'Actual spending pace':'Planned household spending'}</span><strong>${displayed(act?act.perMonth:plan)}</strong><small>${mo?'Per month':act?'Annualized / year':'Per year'}</small></div>`;
  const anchor=bd.querySelector('.bd-bar');anchor.after(hero);
  const allocationBand=bd.querySelector('.ex-budget-answer');if(allocationBand)experienceFold(bd,[allocationBand],'Planned cash investing & retained equity','budget-invest-summary');
  if(driver){const note=document.createElement('button');note.className='so-budget-note';note.innerHTML=`<span>${experienceEscape(LIV_LABEL[driver.key]||driver.key)} is the largest overage: <strong>${displayed(driver.actual-driver.planned)}${unit}</strong> above plan.</span><span>Inspect the line ↗</span>`;note.onclick=()=>experienceBudgetReveal(driver.key);hero.after(note);}
@@ -652,7 +652,8 @@ function experienceSpendingVisual(){
  const w=document.querySelector('.spending-workspace');if(!w||!_spend||_spend.error)return;
  const rows=window.__spendingViz?.rows||[];if(!(_spend.months||[]).length)return;
  const allMonths=_spend.months||[],asOf=_spend.endDate,closed=allMonths.filter(m=>m.month<String(asOf).slice(0,7));
- const period=spendScopeLabel(closed,asOf,allMonths);
+ const period=_spendScope.kind==='ytd'&&spendScopeMonths(closed,asOf,allMonths).length===Number(String(asOf).slice(5,7))
+   ?spendCurrentYear(asOf)+' YTD':spendScopeLabel(closed,asOf,allMonths);
  const section=document.createElement('section');section.className='ex-spending-visual';
  const partial=_spendScope.kind==='month'&&_spendScope.month===String(_spend.endDate).slice(0,7);
  const sum=rows.reduce((a,x)=>a+x.perMonth,0),max=Math.max(1,...rows.map(x=>x.perMonth));
@@ -666,7 +667,7 @@ function experienceSpendingVisual(){
  if(spendChartMode==='flow'){
    const scope=spendScopeMonths(closed,asOf,allMonths);
    head.querySelector('h3').textContent=experienceMoney(scope.reduce((n,m)=>n+(Number(m.expense)||0),0))+' spent';
-   head.querySelector('p').textContent=period+' · recorded totals'+(_spendScope.kind==='year'&&scope.length<12?' · '+scope.length+' of 12 months with records':'');
+   head.querySelector('p').textContent=period+(_spendScope.kind==='year'&&scope.length<12?' · '+scope.length+' of 12 months with records':'');
    chart.querySelector('.so-spend-bars')?.remove();chart.querySelector('.ex-chart-caption')?.remove();
    selector.insertAdjacentHTML('afterend',flowPicture(flowActual(scope,rows),1));
  }
@@ -777,7 +778,7 @@ function experiencePlanReview(bd,row,year,R){
   }
   if(!pending.length&&!checks.length)return;
   const panel=document.createElement('section');panel.className='so-plan-review';
-  panel.innerHTML=`<div class="so-review-head"><div><span class="ex-kicker">${future?'PLAN AHEAD':'UPCOMING COSTS'}</span><h3>Worth planning for.</h3><p>${year}–${year+2} · suggestions to review, not expenses already included.</p></div><button onclick="experienceOpenBudgetSuggestion()">All suggestions ↗</button></div>`;
+  panel.innerHTML=`<div class="so-review-head"><div><span class="ex-kicker">${future?'PLAN AHEAD':'UPCOMING COSTS'}</span><h3>Worth planning for.</h3><p>${year}–${year+2} · Outside the budget</p></div><button onclick="experienceOpenBudgetSuggestion()">All suggestions ↗</button></div>`;
   const nodes=[...source.querySelectorAll('.bd-sug')];
   for(const [i,node]of nodes.slice(0,2).entries()){
     const e=pending[i];if(!e)continue;
@@ -914,11 +915,11 @@ function flowPicture(data,divisor){
  const paths=edges.map(({a,b,v},i)=>{const x=a.x+7,z=b.x,m=(x+z)/2,t=a.y+a.outPos,u=b.y+b.inPos,h=v*scale;a.outPos+=h;b.inPos+=h;return '<path data-from="'+a.id+'" data-to="'+b.id+'" fill="url(#'+prefix+i+')" d="M'+x+' '+t+' C'+m+' '+t+' '+m+' '+u+' '+z+' '+u+' v'+h+' C'+m+' '+(u+h)+' '+m+' '+(t+h)+' '+x+' '+(t+h)+' Z"><title>'+esc(a.name+' → '+b.name+' · '+exact(v))+'</title></path>';}).join('');
  const nodes=cols.flat().map(o=>{const label=o.name.length>23?o.name.slice(0,22)+'…':o.name,y=o.y+o.h/2,desc=o.name+' · '+exact(o.v)+' · '+(o.v/total*100).toFixed(1)+'% of resources';return '<g data-node="'+o.id+'" role="button" tabindex="0" aria-pressed="false" aria-label="'+esc(desc)+'" onclick="flowSelect(this)" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();flowSelect(this)}"><title>'+esc(desc)+'</title><rect x="'+o.x+'" y="'+o.y+'" width="7" height="'+Math.max(.8,o.h)+'" rx="3" fill="'+o.color+'"/><rect x="'+o.x+'" y="'+(y-16)+'" width="190" height="33" fill="transparent"/><text x="'+(o.x+12)+'" y="'+(y-2)+'">'+esc(label)+'</text><text class="sk-value" x="'+(o.x+12)+'" y="'+(y+13)+'">'+fmt(o.v)+'</text></g>';}).join('');
  const list=a=>a.map(([l,v])=>'<div><span>'+esc(l)+'</span><strong>'+exact(v)+'</strong></div>').join('');
- return '<div class="sk-flow"><div class="sk-scroll" tabindex="0" role="region" aria-label="Money flow diagram, scroll horizontally on small screens"><svg viewBox="0 0 '+W+' '+H+'" role="group" aria-label="Income sources flowing to uses. Select a label to trace it.">'+defs+paths+nodes+'</svg></div><p class="sk-hint" aria-live="polite">Select a label to trace its flow.</p><details><summary>Amounts & categories</summary><h4>Sources</h4>'+list(ins)+groups.map(g=>'<h4>'+esc(g.name)+'</h4>'+list(g.lines)).join('')+'<p>'+esc(data.note)+'</p></details></div>';
+ return '<div class="sk-flow"><div class="sk-scroll" tabindex="0" role="region" aria-label="Money flow diagram, scroll horizontally on small screens"><svg viewBox="0 0 '+W+' '+H+'" role="group" aria-label="Income sources flowing to uses. Select a label to trace it.">'+defs+paths+nodes+'</svg></div><p class="sk-hint" aria-live="polite"></p><details><summary>Amounts & categories</summary><h4>Sources</h4>'+list(ins)+groups.map(g=>'<h4>'+esc(g.name)+'</h4>'+list(g.lines)).join('')+'<p>'+esc(data.note)+'</p></details></div>';
 }
 function flowSelect(el){
  const wrap=el.closest('.sk-flow'),paths=[...wrap.querySelectorAll('path')],nodes=[...wrap.querySelectorAll('[data-node]')],id=el.dataset.node,on=el.getAttribute('aria-pressed')!=='true',seen=new Set([id]),active=new Set();
  for(const [from,to] of [['from','to'],['to','from']]){const walk=k=>paths.filter(p=>p.dataset[from]===k).forEach(p=>{active.add(p);seen.add(p.dataset[to]);walk(p.dataset[to]);});walk(id);}
  paths.forEach(p=>p.classList.toggle('sk-dim',on&&!active.has(p)));nodes.forEach(n=>{n.classList.toggle('sk-dim',on&&!seen.has(n.dataset.node));n.setAttribute('aria-pressed',String(on&&n===el));});
- wrap.querySelector('.sk-hint').textContent=on?el.getAttribute('aria-label')+' · select again to reset.':'Select a label to trace its flow.';
+ wrap.querySelector('.sk-hint').textContent=on?el.getAttribute('aria-label'):'';
 }

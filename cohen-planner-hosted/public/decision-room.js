@@ -37,16 +37,16 @@ function renderDecisionRoom(R,host){
     const value=decisionOverrides[key]??P[key];
     const min=['homePurchaseYear','nancyRampYear'].includes(key)?Math.min(P.planStartYear,value):Math.min(f.min,value);
     const max=Math.max(key==='nancyRampYear'?Math.min(f.max,P.planEndYear):f.max,value);
-    return `<div class="dr-control"><label for="dr-${key}">${f.label}<output id="dr-value-${key}">${decisionValue(key,value)}</output></label><input id="dr-${key}" type="range" min="${min}" max="${max}" step="${f.step}" value="${value}" oninput="decisionChange('${key}',Number(this.value))"><span>Current plan: ${decisionValue(key,P[key])}</span></div>`;
+    return `<div class="dr-control"><label for="dr-${key}">${f.label}<output id="dr-value-${key}">${decisionValue(key,value)}</output></label><input id="dr-${key}" type="range" min="${min}" max="${max}" step="${f.step}" value="${value}" oninput="decisionChange('${key}',Number(this.value))"><span id="dr-original-${key}" ${value===P[key]?'hidden':''}>Plan · ${decisionValue(key,P[key])}</span></div>`;
   };
   document.getElementById('summaries').innerHTML='';
   document.getElementById(_drHost).innerHTML=`<div class="decision-room">
-    <section class="dr-card" id="decisionLab"><div class="dr-section-head"><div><span class="dr-kicker">Practice preview</span><h3>Nancy’s private practice</h3><p>Preview the work schedule and what it pays. Your plan stays intact.</p></div><button class="dr-secondary" onclick="decisionReset()">Reset preview</button></div>
+    <section class="dr-card" id="decisionLab"><div class="dr-section-head"><div><span class="dr-kicker">Practice preview</span><h3>Nancy’s private practice</h3></div><button class="dr-secondary" onclick="decisionReset()">Reset preview</button></div>
       <div class="dr-lab-layout"><div class="dr-sliders">
        <div id="drPracticeSummary" class="dr-practice-summary" aria-live="polite"></div>
        ${practiceFields.map(renderControl).join('')}
        <details class="dr-other" ${otherOpen?'open':''}><summary>Other levers: housing, childcare &amp; returns</summary><div class="dr-presets">${[['smaller','A $200K smaller home'],['later','Buy 2 years later'],['rate','Mortgage rate +1%'],['down','10% more down'],['care','An extra $1K in childcare'],['returns','Returns 2 points lower']].filter(([key])=>P.housingMode!=='rent'||!['smaller','later','rate','down'].includes(key)).map(([key,label])=>`<button onclick="decisionPreset('${key}')">${label}</button>`).join('')}</div>${others.map(renderControl).join('')}</details>
-      </div><div class="dr-impact"><div id="decisionImpact" aria-live="polite"></div><div class="dr-save"><label for="decisionName">Scenario name</label><input id="decisionName" type="text" maxlength="80" placeholder="e.g. More family time" value="${decisionEsc(decisionName)}" oninput="decisionName=this.value"><div><button id="decisionSave" class="dr-primary" onclick="decisionSaveScenario()">Save as new scenario</button><button class="dr-secondary" onclick="decisionAsk('variant')">Ask advisor about this</button></div><p id="decisionSaveStatus" role="status">Saving adds a separate scenario for comparison.</p></div></div></div>
+      </div><div class="dr-impact"><div id="decisionImpact" aria-live="polite"></div><div class="dr-save"><label for="decisionName">Scenario name</label><input id="decisionName" type="text" maxlength="80" placeholder="e.g. More family time" value="${decisionEsc(decisionName)}" oninput="decisionName=this.value"><div><button id="decisionSave" class="dr-primary" onclick="decisionSaveScenario()">Save as new scenario</button><button class="dr-secondary" onclick="decisionAsk('variant')">Ask advisor about this</button></div><p id="decisionSaveStatus" role="status"></p></div></div></div>
     </section>
     <details class="dr-method"><summary>What these numbers include</summary><p>All previews use your existing annual projection and tax model. Liquid assets include cash, taxable investments and vested Stripe. Net worth also accounts for home equity, retirement, other assets and debts. Retirement is also shown separately so you can see its contribution. Monthly margin is net flow: all after-tax pay less all modeled spending. A year can need part of the Stripe vest sold to cover spending and still have positive net flow; that is not a deficit, and the amount to sell is shown beside it. Liquid assets include investments and are not the same as cash. Net flow excludes the home down payment. The closing buffer uses the previous year-end investable balance — the diversified portfolio plus Stripe equity, since the funding waterfall sells held Stripe for the down payment once the portfolio reaches its reserve floor — less the down payment. It excludes closing costs and the capital-gains tax on those sales. The existing model continues employment income and retirement contributions through the end of the plan; this is not a retirement drawdown simulation. Returns are assumptions, not guaranteed outcomes. Home upkeep uses its own annual budget. Changing childcare applies the monthly rate to each eligible child.</p></details>
   </div>`;
@@ -77,6 +77,8 @@ function decisionReset(){decisionOverrides={};decisionName='';renderDecisionRoom
 function decisionChange(key,value){
   if(value===P[key])delete decisionOverrides[key];else decisionOverrides[key]=value;
   document.getElementById('dr-value-'+key).textContent=decisionValue(key,value);
+  const original=document.getElementById('dr-original-'+key);
+  if(original)original.hidden=value===P[key];
   decisionUpdatePreview();
 }
 function decisionUpdatePreview(){
@@ -158,12 +160,12 @@ function decisionUpdatePreview(){
     </div>
     <div class="dr-year-presets" role="group" aria-label="Key years">${presets.map(x=>`<button type="button" id="drYear-${x.key}" onclick="decisionSelectYear(${x.year})" aria-pressed="${x.year===yr}">${x.label} · ${x.year}</button>`).join('')}</div>
     <div class="dr-impact-metrics" aria-label="${yr} impact">${impact('Annual cash flow',funding(a.current),funding(b.current))}${impact('Year-end net worth',wealth(a.current),wealth(b.current))}</div>
-    <p>${yr} · ${inflationView?P.planStartYear+' dollars':'future dollars'}. Net worth includes retirement. Cash flow is take-home pay (including vested stock) minus spending, excluding the down payment. Peak spending refers to the current plan.</p>
+    <p>${yr} · ${inflationView?P.planStartYear+' dollars':'future dollars'}. Includes vested stock and retirement. Excludes the down payment from cash flow.</p>
     <table class="dr-comparison"><thead><tr><th>Measure</th><th>Current</th><th>Preview</th><th>Change</th></tr></thead><tbody>
     ${rows.map(r=>r[0]==='head'
       ? `<tr class="dr-group"><th colspan="4">${decisionEsc(r[1])}</th></tr>`
       : `<tr><th>${r[0]}</th><td>${r[1]}</td><td>${r[2]}</td>${r[3]}</tr>`).join('')}
-    </tbody></table><div class="dr-changes">${changed.length?changed.map(k=>`<div>${decisionEsc(PlannerDecisions.fields[k]?.label||'Nancy’s starting clients')} <strong>${PlannerDecisions.fields[k]?decisionValue(k,P[k])+' → '+decisionValue(k,params[k]):P[k]+' → '+params[k]}</strong></div>`).join(''):'Move a slider or choose a starting point to compare the impact.'}</div>`;
+    </tbody></table><div class="dr-changes">${changed.length?changed.map(k=>`<div>${decisionEsc(PlannerDecisions.fields[k]?.label||'Nancy’s starting clients')} <strong>${PlannerDecisions.fields[k]?decisionValue(k,P[k])+' → '+decisionValue(k,params[k]):P[k]+' → '+params[k]}</strong></div>`).join(''):''}</div>`;
   document.getElementById('decisionSave').disabled=!changed.length||decisionSaving;
   const row=b.current;
   const family=Array.from({length:P.numKids},(_,i)=>({n:i+1,age:row.yr-P['kid'+(i+1)+'Birth']})).filter(k=>k.age>=0);

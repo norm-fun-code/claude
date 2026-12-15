@@ -80,6 +80,7 @@ const Astra=(()=>{
   refresh.innerHTML=icon('refresh');refresh.title='Refresh balances and spending';refresh.setAttribute('aria-label',refresh.title);
   const source=reg.querySelector('.cp-source');
   source.append(refresh);
+  if(!source.querySelector('.cp-amber'))source.classList.add('cp-current');
   const now=rows.find(r=>r.yr===PlannerTime.year())||rows[0];
   const hero=wealth.querySelector('#cp-hero');
   const value=hero.dataset.source==='observed'?_ovw.summary.netWorth-(cockpitExRet?Number(_ovw.summary.byClass?.retirement?.total)||0:0):deflate(cpNw(now),now.yr);
@@ -226,7 +227,7 @@ const Astra=(()=>{
    el('#as-val').title=money(v,true);
    el('#as-alt').hidden=!dirty;
    el('#as-alt b').textContent=money(value(preview));
-   el('.as-sim>p').textContent=dirty?'Preview · '+year+' '+names[metric].toLowerCase()+' '+signed(d)+' vs plan':'Try a change without saving it.';
+   el('.as-sim>p').textContent=dirty?'Preview · '+year+' '+names[metric].toLowerCase()+' '+signed(d)+' vs plan':'';
    const changes=el('.cf-impact');
    const part=(label,delta)=>`<div><span>${label}</span><b>${signed(deflate(delta,year))}</b></div>`;
    changes.hidden=!dirty;
@@ -399,16 +400,16 @@ const Astra=(()=>{
  function coverageText(d,now,month){
   if(!d.current)return 'This year falls outside the selected plan.';
   if(_spendLoading&&!_spend)return 'Checking Monarch for closed months…';
-  if(d.failed)return 'The spending sync failed. The pace comparison will return after a successful sync.';
+  if(d.failed)return 'Spending sync failed. Retry to see your pace.';
   if(!month)return 'The first comparison arrives after January closes.';
   if(d.complete)return '';
   const list=keys=>new Intl.ListFormat('en-US').format(keys.map(k=>PlannerTime.formatDate(k+'-01',{month:'long'})));
   const {missing,unverified}=d;
   if(missing.length+unverified.length>4)return `Only ${d.actual?.months||0} of ${month} closed months are verified for ${now}. Check the import before changing the budget.`;
   const pieces=[];
-  if(unverified.length)pieces.push(`We have transactions for ${list(unverified)}, but the import hasn’t confirmed every day of the month.`);
-  if(missing.length)pieces.push(`No spending records came through for ${list(missing)}.`);
-  return pieces.join(' ')+' We’ve left the '+now+' pace out until the record is complete.';
+  if(unverified.length)pieces.push(`Incomplete records for ${list(unverified)}.`);
+  if(missing.length)pieces.push(`Missing ${list(missing)} spending.`);
+  return pieces.join(' ')+' Check imports to see your pace.';
  }
  function familyChapter(r,prev,following,data,changes,label,now,month){
   const yr=r.yr,margin=r.incFull-r.totEFull;
@@ -593,7 +594,7 @@ const Astra=(()=>{
   section.innerHTML=`<div class="as-top"><h2>Year ahead</h2><div class="as-tabs">${choices.map(x=>`<button data-annual="${x.yr}" aria-pressed="${yr===x.yr}">${x.yr}</button>`).join('')}</div></div>
    <div class="fo-nav" role="group" aria-label="Stories for ${yr}">${chapters.map(([id,name])=>`<button data-chapter="${id}">${name}</button>`).join('')}</div>
    <div class="fo-body"></div>
-   <div class="fo-progress"><span>${complete?`${actual.months} verified ${actual.months===1?'month':'months'} through ${monthLabel(actual.through)}. ${room<0?'Annual budget exceeded.':data.reduction>=1?'Average '+amount(room)+'/mo over the remaining months to stay on plan.':'Spending is within budget at this pace.'}`:esc(coverageText(data,now,month))}</span><button data-spend>Review spending ↗</button></div>
+   <div class="fo-progress"><span>${complete?`${room<0?'Annual budget exceeded.':data.reduction>=1?'Stay under '+amount(room)+'/mo to meet the '+now+' budget.':'On budget through '+monthLabel(actual.through)+'.'}`:esc(coverageText(data,now,month))}</span><button data-spend>Review spending ↗</button></div>
    <details><summary>See the ${yr} numbers</summary>
    <div class="as-year-plan">
    <div class="as-annual-fig" data-negative="${r.flowFull<0}">${fmt('Net cash pay',money(r.incFull))}${fmt('Spending',money(plan))}${fmt('Net incl. stock',signed(r.flowFull))}</div>
@@ -608,7 +609,7 @@ const Astra=(()=>{
    ${complete?'<b>'+now+' spending pace</b>'+fmt('Monthly plan',monthly(current.totEFull))+fmt('Monthly average',amount(actual.perMonth))+fmt('Budget left per month, including this month',amount(room))+fmt('At this pace by December',amount(actual.perMonth*12))+fmt('Projected vs budget',signed(actual.perMonth*12-current.totEFull)):''}
    ${openMonth?'<p>'+openMonth+'Excluded from the pace calculation.</p>':''}
    ${actual?.unmappedTotal?`<p>${amount(actual.unmappedTotal)} of ${now} spending is unmapped and included in the total.</p>`:''}
-   <p>Plan figures are for the full calendar year in nominal dollars. Tracking compares verified closed months against an even monthly budget. Seasonal costs can shift the pace.</p></div></div></details>`;
+   <p>Pace uses closed months and an even monthly budget.</p></div></div></details>`;
   const details=section.querySelector('details');details.open=expanded;
   details.ontoggle=()=>{if(details.isConnected)storyOpen=details.open};
   const read=()=>tellStory(section,r,R,data,changes,label,now,month);
@@ -777,17 +778,17 @@ const Astra=(()=>{
    const link={stripe:'Explore Stripe',overview:'Review accounts',inputs:'Plan assumptions',budget:'View budget',spending:'Review spending',watch:'Open Watchlist'};
    const card=x=>`<article><small>${esc(x.type||'Since your visit')}</small><h4>${esc(x.title)}</h4><p>${esc(x.text)}</p><button data-office-go="${esc(x.open)}">${esc(link[x.open]||'Review')} ↗</button></article>`;
    const status=d.failed?'Unable to check monitoring':!live?'Check overdue or unavailable':d.readLatest?'Latest check read':!d.read?'Awaiting first recorded read':d.overdue?'No read in 36 hours':'Awaiting latest read';
-   const receipt=`<div class="office-receipt"><div><b>Daily check</b>${esc(fmt(d.checked))}</div><div><b>Authenticated feed read</b>${esc(fmt(d.read))}</div>
-     <div><b>${status}</b>A read confirms access. Reader identity and notification delivery are unverified.</div></div>`;
+   const receipt=`<details class="office-log"><summary>${!live||d.overdue?status:'Monitoring'}</summary><div class="office-receipt"><div><b>Daily check</b>${esc(fmt(d.checked))}</div><div><b>Authenticated feed read</b>${esc(fmt(d.read))}</div>
+     <div><b>${status}</b>Reader and delivery unverified.</div></div></details>`;
    const items=[...changes,...ideas];
-   const notes=live?[(d.plan==='base'?'Base case':'Live plan')+' · '+date(d.day)+(d.previous?' compared with '+date(d.previous):'. Changes will appear after your next visit on a different review day.'),
+   const notes=live?[...(d.plan==='base'||activeScenarioIdx>=0?[d.plan==='base'?'Base case':'Live plan']:[]),
     ...(d.partial?['Some data is incomplete. Review coverage in Watchlist.']:[]),...d.limits]:['No current comparison. Check the account sync and try again.'];
    container.innerHTML=watch?receipt:`<details ${reviewOpen?'open':''}><summary><small>${esc(label)}</small><strong>${esc(lead)}</strong><span>${ideas.length?ideas.length+' '+(ideas.length===1?'idea':'ideas'):'Details'} <i>+</i></span></summary>
     <div class="office-body"><div class="office-meta">${esc(notes.join(' '))}</div>
     ${items.length?`<div class="office-notes">${items.map(card).join('')}</div>`:''}
-    ${receipt}<button data-office-go="watch">Open Watchlist ↗</button></div></details>`;
+    <button data-office-go="watch">Open Watchlist ↗</button></div></details>`;
    const fold=container.querySelector('details');
-   if(fold)fold.ontoggle=()=>{if(fold.isConnected)reviewOpen=fold.open};
+   if(fold&&!watch)fold.ontoggle=()=>{if(fold.isConnected)reviewOpen=fold.open};
    for(const b of container.querySelectorAll('[data-office-go]'))b.onclick=()=>{
     const key=b.dataset.officeGo;
     if(key==='inputs'){_collapsedSections.delete('norm');buildControls();experienceUtility('inputs');return}
