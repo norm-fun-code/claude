@@ -1372,8 +1372,21 @@ app.post('/api/tax-facts/review', requireAuth, async (req, res) => {
 // as failed rather than left to expose the previous one as if it were fresh.
 app.get('/api/watch-status', requireAuth, async (req,res) => {
   res.set('Cache-Control','private, no-store');
-  try { res.json(await require('./daily-review').latest(db)); }
+  try {
+    const status=await require('./daily-review').latest(db);
+    if(status.checkedAt)res.once('finish',()=>{
+      require('./office-review').readReceipt(db,status.checkedAt).catch(()=>console.error('Private feed receipt unavailable'));
+    });
+    res.json(status);
+  }
   catch { res.status(503).json({status:'unavailable'}); }
+});
+
+app.post('/api/office-review', requireAuth, async (req,res)=>{
+  res.set('Cache-Control','private, no-store');
+  if(req.get('X-Planner-View')!=='overview')return res.sendStatus(400);
+  try{res.json(await require('./office-review').visit(db,Date.now(),req.body?.seen===true))}
+  catch{res.status(503).json({error:'The family review is temporarily unavailable.'})}
 });
 
 app.get('/api/briefings/latest', requireAuth, async (req, res) => {
@@ -1727,7 +1740,12 @@ async function runPlannerTool(name, input, selectedPlan) {
         state: row.state, until: row.snooze_until ? row.snooze_until.toISOString() : null };
       const prioritized = Monitors.prioritize(detection.alerts, states, { today, limit: 3 });
       // briefingInput deliberately carries the skips and failures alongside the findings.
-      return { ...Monitors.briefingInput(detection, prioritized), sources: ctx.sources };
+      const result={ ...Monitors.briefingInput(detection, prioritized), sources: ctx.sources };
+      if(input?.includeReview===true){
+        try{result.householdReview=await require('./office-review').visit(db,Date.now(),false)}
+        catch{result.householdReview={live:false}}
+      }
+      return result;
     }
     // The ledger, digested. The raw report carries every category of every month, which is
     // both too large for a tool result and the wrong shape for the question — what a category
@@ -1829,6 +1847,8 @@ TAX. Call lookup_tax_rule before any claim about a bracket, threshold, limit or 
 state the tax year and the jurisdiction when you use one. The rule table covers tax year
 ${staleness.taxYear} and was read from primary sources on ${staleness.retrieved}.
 ${staleness.coversCurrentYear ? '' : 'IT IS NOW OUT OF DATE — say so before quoting any threshold. '}Never quote a tax figure from memory, including one you are confident about.
+
+VISITS. For changes since a visit, current opportunities or monitoring health, call get_alerts with includeReview true. householdReview is a dated household baseline independent of the selected scenario. State its date and distinguish its ideas from warnings. If there is no previous visit, never infer a change. A feed read cannot verify who read it or whether they notified anyone.
 
 ALERTS. Use get_alerts for Watchlist questions. Focus on today, this month and the rest of the current New York calendar year. Keep longer-term scenarios in planning discussions. Explain
 what it found; never report a condition it did not detect. When it says a check was

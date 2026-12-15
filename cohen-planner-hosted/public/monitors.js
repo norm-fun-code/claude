@@ -387,7 +387,8 @@
 
     // Elective deferral. Only actionable while payroll can still be changed.
     const deferralLimit=num(P&&P.elective401kLimit)??num(ctx.taxRules&&ctx.taxRules.RULES.elective401kDeferral.value);
-    const deferring=num(P&&P.pretax401k);
+    // Household totals cannot establish individual unused payroll room.
+    const deferring=ctx.employeeDeferral==null?null:num(ctx.employeeDeferral);
     if(deferralLimit!=null&&deferring!=null&&deferring<deferralLimit){
       const d=daysTo(`${y}-12-31`);
       if(d>=0&&d<=120)alerts.push(alert(KIND.DEADLINE,SEVERITY.INFO,

@@ -157,6 +157,13 @@ async function initSchema() {
     CREATE INDEX IF NOT EXISTS briefings_ready
       ON briefings (generated_at DESC) WHERE status = 'ready';
 
+    CREATE TABLE IF NOT EXISTS office_activity (
+      day DATE PRIMARY KEY,
+      brief_id TEXT REFERENCES briefings(id) ON DELETE SET NULL,
+      read_at TIMESTAMPTZ,
+      read_for TIMESTAMPTZ
+    );
+
     CREATE TABLE IF NOT EXISTS oauth_tokens (
       key TEXT PRIMARY KEY,
       data JSONB NOT NULL DEFAULT '{}',

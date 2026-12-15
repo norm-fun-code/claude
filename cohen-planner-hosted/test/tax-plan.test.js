@@ -88,7 +88,8 @@ describe('Opportunity screening separates arithmetic from eligibility',()=>{
   });
 
   it('prices unused deferral room, showing the rate it used',()=>{
-    const o=TP.screenOpportunities(ctx).find(x=>x.id==='deferralRoom');
+    expect(TP.screenOpportunities(ctx).some(x=>x.id==='deferralRoom')).toBe(false);
+    const o=TP.screenOpportunities({...ctx,employeeDeferral:20000}).find(x=>x.id==='deferralRoom');
     expect(o.confidence).toBe(TP.CONFIDENCE.ESTIMATE);
     expect(o.estimatedSaving).toBeCloseTo(4500*0.45,6);
     expect(o.basis).toMatch(/45\.0%/);
@@ -130,7 +131,7 @@ describe('Opportunity screening separates arithmetic from eligibility',()=>{
   });
 
   it('stays quiet about deferral room when the limit is already met',()=>{
-    const full={...ctx,P:{...ctx.P,pretax401k:24500}};
+    const full={...ctx,employeeDeferral:24500,P:{...ctx.P,pretax401k:24500}};
     expect(TP.screenOpportunities(full).some(o=>o.id==='deferralRoom')).toBe(false);
   });
 

@@ -447,7 +447,7 @@
     {
       name:'get_alerts',
       description:'Return Watchlist results for the current New York calendar year only, including detected conditions with their evidence, the checks that could NOT run and why, and any that failed. Call this before saying anything about whether the plan is on track. You may explain what it found; you must NOT report a condition it did not detect, and when it reports a check was skipped you must say that rather than implying the area is clear.',
-      input_schema:{type:'object',properties:{},required:[]},
+      input_schema:{type:'object',properties:{includeReview:{type:'boolean',description:'Request changes since the previous Overview visit, daily opportunities and private feed read times for the household baseline.'}},required:[]},
     },
     {
       name:'get_projection',

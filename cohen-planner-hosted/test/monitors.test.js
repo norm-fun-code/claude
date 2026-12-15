@@ -226,11 +226,12 @@ describe('Deadlines are computed, never remembered',()=>{
 
   it('flags unused deferral room only while it can still be used',()=>{
     const P={...D,pretax401k:20000,elective401kLimit:24500};
-    const inTime=M0.deadlines({P,today:'2026-10-01'}).alerts.find(a=>a.key.includes('deferral'));
+    expect(M0.deadlines({P,today:'2026-10-01'}).alerts.some(a=>a.key.includes('deferral'))).toBe(false);
+    const inTime=M0.deadlines({P,employeeDeferral:20000,today:'2026-10-01'}).alerts.find(a=>a.key.includes('deferral'));
     expect(inTime).toBeTruthy();
     expect(inTime.title).toMatch(/\$4,500/);
     // In March there is nothing urgent about it, so it does not take up a slot.
-    expect(M0.deadlines({P,today:'2026-03-01'}).alerts.filter(a=>a.key.includes('deferral'))).toEqual([]);
+    expect(M0.deadlines({P,employeeDeferral:20000,today:'2026-03-01'}).alerts.filter(a=>a.key.includes('deferral'))).toEqual([]);
   });
 });
 

@@ -537,3 +537,33 @@ body[data-experience] :is(.ui-rise,.reveal,.hero-eyebrow .dot){animation:none}
 #controls .basis-setting input{display:inline-block;width:92px;font-size:16px;text-align:right}
 .basis-setting p{margin:9px 0 5px}
 .basis-setting small{display:block;font-size:13px}
+
+/* Daily household review */
+.office-panel{color:#eff6f2;background:#0d332c;border-top:1px solid #ffffff25;font:400 14px/1.5 var(--body)}
+.office-panel summary{display:flex;gap:18px;align-items:center;padding:15px 3.2%;cursor:pointer;list-style:none}
+.office-panel summary::-webkit-details-marker{display:none}
+.office-panel small{font:600 10px/1.5 var(--body);letter-spacing:.13em;text-transform:uppercase;color:#e9ce9f}
+.office-panel strong{font:500 16px/1.45 var(--body)}
+.office-panel summary span{margin-left:auto;white-space:nowrap}
+.office-panel summary i{display:inline-block;font:400 20px var(--body);margin-left:9px;color:#e9ce9f}
+.office-panel details[open] summary i{transform:rotate(45deg)}
+.office-body{padding:0 3.2% 18px}
+.office-meta{color:#c7dad2;font-size:13px}
+.office-notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(258px,100%),1fr));gap:20px 26px;margin-top:20px}
+.office-notes article{border-top:1px solid #ffffff29;padding-top:12px}
+#chartArea .office-notes h4{font:500 24px/1.16 var(--display);color:#fffaf0;margin:6px 0 9px;letter-spacing:-.02em}
+#chartArea .office-notes p{font-size:14px;line-height:1.55}
+#chartArea .office-panel button{background:none;color:#eed39f;border:none;cursor:pointer;font:600 14px var(--body);padding:12px 0}
+.office-receipt{display:grid;grid-template-columns:1fr 1fr 1.6fr;gap:12px;padding:15px 0 4px;border-top:1px solid #ffffff25;margin-top:18px;color:#c7dad2;font-size:13px}
+.office-receipt b{display:block;color:#fffaf0;font-weight:500}
+.office-watch{background:var(--s1);border:var(--as-border);border-radius:14px;margin:0 0 18px}
+.office-watch .office-receipt{color:var(--t2);border:0;margin:0;padding:15px 20px}
+.office-watch b{color:var(--pine)}
+@media(max-width:700px){
+ .office-panel summary{display:grid;grid-template-columns:1fr auto;gap:3px 10px;padding:12px 18px 16px}
+ .office-panel strong{grid-column:1/-1;grid-row:2;font-size:15px}
+ .office-panel summary span{font-size:13px}
+ .office-body{padding:0 18px 12px}
+ .office-receipt{grid-template-columns:1fr 1fr;font-size:12px}
+ .office-receipt div:last-child{grid-column:1/-1}
+}

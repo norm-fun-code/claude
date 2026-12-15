@@ -755,10 +755,85 @@ const Astra=(()=>{
   };
   paint();
  }
+ // The daily brief always refers to the household baseline. Draft scenarios
+ // and the fictional demo must never become visit checkpoints.
+ let reviewCache=null,reviewPending=false,reviewTime=0,reviewOpen=false,seenDay='';
+ function officePanel(host,watch){
+  if(_demoMode||!_planLoaded)return;
+  const container=document.createElement('div');
+  container.className='office-panel'+(watch?' office-watch':'');
+  if(watch)host.querySelector('.wl-coverage')?.after(container);else host.append(container);
+  function paint(){
+   if(_demoMode||!container.isConnected)return;
+   const d=reviewCache;
+   if(!d){container.textContent='Checking the daily review…';return}
+   const fmt=t=>t?PlannerTime.formatTime(t):'No record yet';
+   const date=t=>PlannerTime.formatDate(t,{month:'short',day:'numeric'});
+   const live=d.live&&Date.now()-Date.parse(d.checked)<=36*3600000&&PlannerTime.year(d.day)===PlannerTime.year();
+   const changes=live?d.changes:[],ideas=live?d.ideas:[];
+   const label=!live?'Daily review unavailable':d.previous?'Since '+date(d.previous):'Daily review';
+   const lead=!live?'Check the latest sync':d.warnings?d.warnings+' '+(d.warnings===1?'item':'items')+' flagged at the daily check':
+    changes[0]?.title||(d.partial||d.limits.length?'Some checks need data':ideas[0]?.title||(d.previous?'No material change detected':'Your first comparison starts here'));
+   const link={stripe:'Explore Stripe',overview:'Review accounts',inputs:'Plan assumptions',budget:'View budget',spending:'Review spending',watch:'Open Watchlist'};
+   const card=x=>`<article><small>${esc(x.type||'Since your visit')}</small><h4>${esc(x.title)}</h4><p>${esc(x.text)}</p><button data-office-go="${esc(x.open)}">${esc(link[x.open]||'Review')} ↗</button></article>`;
+   const status=d.failed?'Unable to check monitoring':!live?'Check overdue or unavailable':d.readLatest?'Latest check read':!d.read?'Awaiting first recorded read':d.overdue?'No read in 36 hours':'Awaiting latest read';
+   const receipt=`<div class="office-receipt"><div><b>Daily check</b>${esc(fmt(d.checked))}</div><div><b>Authenticated feed read</b>${esc(fmt(d.read))}</div>
+     <div><b>${status}</b>A read confirms access. Reader identity and notification delivery are unverified.</div></div>`;
+   const items=[...changes,...ideas];
+   const notes=live?[(d.plan==='base'?'Base case':'Live plan')+' · '+date(d.day)+(d.previous?' compared with '+date(d.previous):'. Changes will appear after your next visit on a different review day.'),
+    ...(d.partial?['Some data is incomplete. Review coverage in Watchlist.']:[]),...d.limits]:['No current comparison. Check the account sync and try again.'];
+   container.innerHTML=watch?receipt:`<details ${reviewOpen?'open':''}><summary><small>${esc(label)}</small><strong>${esc(lead)}</strong><span>${ideas.length?ideas.length+' '+(ideas.length===1?'idea':'ideas'):'Details'} <i>+</i></span></summary>
+    <div class="office-body"><div class="office-meta">${esc(notes.join(' '))}</div>
+    ${items.length?`<div class="office-notes">${items.map(card).join('')}</div>`:''}
+    ${receipt}<button data-office-go="watch">Open Watchlist ↗</button></div></details>`;
+   const fold=container.querySelector('details');
+   if(fold)fold.ontoggle=()=>{if(fold.isConnected)reviewOpen=fold.open};
+   for(const b of container.querySelectorAll('[data-office-go]'))b.onclick=()=>{
+    const key=b.dataset.officeGo;
+    if(key==='inputs'){_collapsedSections.delete('norm');buildControls();experienceUtility('inputs');return}
+    if(key==='stripe'){experienceUtility('stripe');return}
+    if(key==='budget')_budgetYear=PlannerTime.year();
+    experienceUtility('today',key);
+   };
+  }
+  async function refresh(){
+   if(!container.isConnected||_demoMode||document.hidden||reviewPending)return;
+   const seen=!watch&&activeTab==='cockpit';
+   if(reviewCache&&Date.now()-reviewTime<300000&&(!reviewCache.live||!seen||seenDay===PlannerTime.day()))return;
+   reviewPending=true;
+   try{
+    const r=await fetch('/api/office-review',{method:'POST',headers:{'Content-Type':'application/json','X-Planner-View':'overview'},body:JSON.stringify({seen}),cache:'no-store'});
+    if(!r.ok)throw Error();
+    const data=await r.json();
+    if(_demoMode)return;
+    reviewCache=data;
+    if(seen&&data.live)seenDay=PlannerTime.day();
+   }catch{reviewCache={failed:true}}
+   finally{
+    reviewTime=Date.now();reviewPending=false;
+    if(!_demoMode){
+     const target=document.querySelector('.office-panel');
+     target?.repaint?.();
+     if(target!==container&&reviewCache?.live&&!seen)target?.recheck?.();
+    }
+   }
+  }
+  container.repaint=paint;container.recheck=refresh;
+  paint();refresh();
+  const visible=()=>{if(!document.hidden){paint();refresh()}};
+  document.addEventListener('visibilitychange',visible);
+  cleanup.push(()=>document.removeEventListener('visibilitychange',visible));
+ }
+
  function render(R){
   cleanup.forEach(f=>f());cleanup=[];
   navigation();
   if(activeTab!=='cockpit')previousMix=null;
+  if(_demoMode){reviewCache=null;reviewOpen=false;seenDay=''}
+  if(activeTab==='today'&&_todayView==='watch'){
+   const watch=document.querySelector('.wl');
+   if(watch?.querySelector('.wl-coverage'))officePanel(watch,true);
+  }
   if(activeTab==='cockpit'){
    const root=document.querySelector('.cockpit');
    if(!root?.querySelector('.cp-position')||!R?.length)return;
@@ -768,7 +843,7 @@ const Astra=(()=>{
    hero.className='cf-hero';hero.setAttribute('aria-label','Family briefing');
    hero.innerHTML=`<div class="cf-scene">${ridge()}<div class="cf-copy"></div></div><div id="cf-proof" hidden></div>`;
    root.querySelector('[data-tense=now]').before(hero);
-   briefing(hero,R);chart(root,R);
+   briefing(hero,R);officePanel(hero,false);chart(root,R);
    const section=document.createElement('section');section.className='as-year';
    root.querySelector('.as-lab').before(section);
    if(!_spend&&!_spendLoading&&!_demoMode)loadSpending();

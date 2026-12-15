@@ -2896,10 +2896,12 @@ async function loadInbox(force){
       fetch('/api/inbox').then(r=>r.ok?r.json():r.json().then(j=>Promise.reject(new Error(j.error||('HTTP '+r.status))))),
       fetch('/api/briefings/latest').then(r=>r.ok?r.json():null).catch(()=>null),
     ]);
+    if(_demoMode)return;
     _inbox=i;_briefing=b;
   }catch(e){
     // A failed load is reported as a failure. Falling back to an empty list would read as
     // "all clear", which is the one thing it definitely does not mean.
+    if(_demoMode)return;
     _inboxError=e.message||'Could not load the watchlist.';_inbox=null;
   }finally{_inboxLoading=false;if(activeTab==='cockpit'||(activeTab==='today'&&_todayView==='watch'))render()}
 }
@@ -6830,7 +6832,7 @@ function advRenderMessages(){
   if(visible.length===0){
     const year=advYear(run(P).R);
     const prompts=[
-     ['What needs my attention?', 'Check the watchlist. What needs a decision now, what can wait, and what could you not verify?'],
+     ['What changed since my last visit?', 'Use get_alerts with includeReview true. Explain the most important change since my last visit, what needs a decision now and which opportunity is worth exploring. Tell me what could not be verified.'],
      ['Where has spending changed?', 'Use verified full months to identify one recurring expense driving the change. Explain whether the budget needs an adjustment.'],
      ['What should I check before tax season?', 'Review recorded tax payments and withholding. Separate what we know from what still needs confirmation.'],
      ['What could change our plans?', 'Which decision has the largest impact on our flexibility in '+year+'? Compare two specific choices with the same assumptions.']

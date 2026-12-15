@@ -70,7 +70,7 @@ describe('Private daily checks',()=>{
  });
  it('exposes only the time, status, coverage and approved topics',async()=>{
   const date=new Date();
-  const db={query:async()=>({rows:[{completed_at:date,signal:{scope:'calendar-v1',year:require('../public/planner-time').year(date),status:'review',topics:['concentration','secret'],amount:987654}}]})};
+  const db={query:async()=>({rows:[{completed_at:date,signal:{scope:'calendar-v2',year:require('../public/planner-time').year(date),status:'review',topics:['concentration','secret'],amount:987654}}]})};
   expect(await Daily.latest(db)).toEqual({checkedAt:date.toISOString(),status:'review',topics:['concentration'],coverageIssue:false,baseline:'live'});
   expect(await Daily.latest({query:async()=>({rows:[]})})).toEqual({status:'unavailable'});
  });

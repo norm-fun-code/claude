@@ -23,7 +23,7 @@ async function baseline(db,state){
 
 // Store the full review behind the same login as Watchlist. The external
 // notification signal contains no amounts, account IDs or free-form text.
-const scope='calendar-v1';
+const scope='calendar-v2';
 function isCurrent(signal,at,now=Date.now()){
  const age=now-new Date(at).getTime();
  return signal?.scope===scope&&age>=0&&age<=36*3600000&&signal.year===Time.year(new Date(now));
@@ -35,6 +35,8 @@ function review(ctx,states,previous){
  const raw=Monitors.current(ctx);
  const ranked=Monitors.prioritize(raw.alerts,states,{today,limit:3});
  const detection=Monitors.briefingInput(raw,ranked);
+ // Carry forward uncollected conditions across a missed poll. A successful
+ // authenticated read, not the passage of a day, establishes the baseline.
  const previousFlags=new Set(previous?.openKeys||[]);
  const flags=[...ranked.priorities,...ranked.more].filter(a=>
   (['critical','warning'].includes(a.severity)&&a.key!=='divergence:spending:below')||
@@ -49,7 +51,7 @@ function review(ctx,states,previous){
  const narrative=(ctx.baseline==='base'?'Base case':'Live plan')+' · '+today+'\n'+headline+(issue?'\nCoverage is incomplete. Review data sources before relying on these checks.':'');
  const openKeys=flags.map(key).sort();
  const fingerprint=crypto.createHash('sha256').update(JSON.stringify(openKeys)).digest('hex').slice(0,14);
- return {detection:{...detection,complete,openKeys,signal:{scope,year,status,fingerprint,topics,coverageIssue:!!issue,baseline:ctx.baseline||'live'}},narrative,complete};
+ return {detection:{...detection,complete,openKeys,pendingKeys:fresh.map(key),signal:{scope,year,status,fingerprint,topics,coverageIssue:!!issue,baseline:ctx.baseline||'live'}},narrative,complete};
 }
 function createReview({db,context,jobs,clock=Date.now,notify=console.log}){
  let busy=false,finished='',lastTry=0,reported='',timer;
@@ -78,7 +80,7 @@ function createReview({db,context,jobs,clock=Date.now,notify=console.log}){
    lastTry=stamp;
    const id='daily_'+today+'_'+scope;
    stage='history';
-   const prior=await db.query("SELECT id,detection FROM briefings WHERE id LIKE 'daily_%' AND status='ready' ORDER BY generated_at DESC LIMIT 1");
+   const prior=await db.query("SELECT id,completed_at,detection FROM briefings WHERE id LIKE 'daily_%' AND status='ready' ORDER BY generated_at DESC LIMIT 1");
    const previous=prior.rows[0];
    if(previous?.id===id){
     finished=today;
@@ -93,7 +95,19 @@ function createReview({db,context,jobs,clock=Date.now,notify=console.log}){
    for(const row of (await db.query('SELECT alert_key,state,snooze_until FROM alert_states')).rows)
     states[row.alert_key]={state:row.state,until:row.snooze_until?.toISOString()||null};
    stage=ctx.sources.plan==='missing'?'live-plan':ctx.sources.plan!=='ok'?'projection':'checks';
-   const out=review(ctx,states,previous?.detection);
+   let baseline=previous?.detection;
+   if(baseline?.signal?.scope===scope){
+    const lastRead=(await db.query(`SELECT b.completed_at,b.detection FROM office_activity a JOIN briefings b ON date_trunc('milliseconds',b.completed_at)=a.read_for
+      WHERE b.id LIKE 'daily_%' AND b.status='ready' ORDER BY a.read_at DESC LIMIT 1`)).rows[0];
+    // A condition that resolved and returned deserves a fresh review.
+    const seen=new Set(lastRead?.detection?.openKeys||[]);
+    const pending=new Set(lastRead&&+lastRead.completed_at===+previous.completed_at?[]:baseline.pendingKeys||[]);
+    baseline={openKeys:(baseline.openKeys||[]).filter(k=>seen.has(k)&&!pending.has(k))};
+   }
+   const out=review(ctx,states,baseline);
+   // A broken optional comparison must not take down core monitoring.
+   try{out.detection.office=require('./office-review').snapshot(ctx)}
+   catch{out.detection.office={day:today,year:Time.year(today),plan:ctx.baseline||'live',ideas:[],limits:['Opportunity comparisons could not run.']}}
    stage='persist';
    const saved=await db.query("INSERT INTO briefings (id,status,completed_at,detection,narrative,complete) VALUES ($1,'ready',NOW(),$2,$3,$4) ON CONFLICT (id) DO NOTHING RETURNING id",
     [id,JSON.stringify(out.detection),out.narrative,out.complete]);

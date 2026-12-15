@@ -196,7 +196,7 @@
 
     // 1. Unused elective deferral room. Pure arithmetic against a cited limit.
     const limit=num(P.elective401kLimit)??(R?num(R.elective401kDeferral.value):null);
-    const deferring=num(P.pretax401k);
+    const deferring=c.employeeDeferral==null?null:num(c.employeeDeferral);
     if(limit!=null&&deferring!=null&&deferring<limit){
       const room=limit-deferring;
       out.push(opportunity('deferralRoom',
