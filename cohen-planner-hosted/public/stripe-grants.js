@@ -55,9 +55,25 @@
   }
 
   function returnFor(p,y){const i=y-(p.planStartYear||2026);return Math.max(-.99,finite(i>=0&&i<10?p['stripeRetY'+i]:null,finite(p.stripeLongTermReturn,.08)));}
+  // Rollover saves last February's quote and moves the valuation editor
+  // to this February. Keep the historical quote fixed when editing the new one.
+  function priorTender(p){
+    const sy=p.planStartYear||2026,c=p.stripeGrants;
+    const prior=c?.prices?.[sy-1];
+    return p.stripeSimplified&&Number(c?.priceYear)===sy&&prior?.tender>0&&prior.valuation>0
+      &&c.referenceValuation>0?prior:null;
+  }
+  function pendingTender(p){
+    const sy=p.planStartYear||2026;
+    const month=p.stripeObservedMonth;
+    const before=month!=null?month<2:!p.observedOn||String(p.observedOn).slice(0,10)<sy+'-02-01';
+    return before?priorTender(p):null;
+  }
   function pricePath(p,from,to){
     const c=p.stripeGrants, base=finite(c.priceYear,p.planStartYear||2026), out={};
     const ref=positive(c.referenceTender,1), val=finite(c.referenceValuation), ratio=positive(c.reference409a,ref)/ref;
+    const prior=priorTender(p);
+    const anchor=prior?prior.tender*(val/prior.valuation)/(1+Math.max(0,finite(c.dilutionRate))):ref;
     let tender=ref, valuation=val;
     // Pre-anchor prices are estimates at the reference price unless explicitly entered.
     for(let y=Math.min(from,base);y<=Math.max(to,base);y++){
@@ -72,7 +88,10 @@
       if(o.valuation>0){if(valuation>0)tender*=o.valuation/valuation;valuation=Number(o.valuation);}
       if(o.tender>0)tender=Number(o.tender);
       // A historical override must not move the anchor itself.
-      if(y===base){tender=positive(o.tender,ref);valuation=finite(o.valuation,val);}
+      if(y===base){
+        valuation=finite(o.valuation,val);
+        tender=positive(o.tender,prior&&valuation>0?anchor*(valuation/val):anchor);
+      }
       const qa=Array.from({length:4},(_,q)=>positive(o.q409a?.[q],tender*ratio));
       const fmv=Array.from({length:4},(_,q)=>positive(o.vestFMV?.[q],qa[q]));
       out[y]={year:y,tender,valuation,grant:positive(o.grant,tender),q409a:qa,vestFMV:fmv,historicalEstimate:y<base&&!(o.grant>0)};
@@ -101,7 +120,7 @@
   function tenderSchedule(p,rows){
     const sy=p.planStartYear||2026;
     const basis=shareBasis(p,sy+10);
-    const plans=rows.filter(r=>r.yr>sy&&r.yr<=sy+10).map(row=>{
+    const estimate=row=>{
       const year=row.yr,price=basis.path[year];
       const tender=basis.priced?price.tender*basis.scale:null;
       const may=basis.priced?price.grant*basis.scale:null;
@@ -109,8 +128,10 @@
       const gross=may?stock/may:null;
       const net=gross===null?null:gross*(1-Math.min(1,Math.max(0,finite(row.sVestRate))));
       return {year,tender,may,valuation:price.valuation,stock,gross,net,ending:row.sEnd,rate:returnFor(p,year-1)};
-    });
-    return {...basis,plans};
+    };
+    const plans=rows.filter(r=>r.yr>sy&&r.yr<=sy+10).map(estimate);
+    const opening=rows.find(r=>r.yr===sy&&r.sTenderPending);
+    return {...basis,plans,opening:opening?estimate(opening):null};
   }
 
   const matrixRates=[.10,.15,.20,.25,.30];
@@ -133,7 +154,7 @@
       const vestFraction=row.yr===sy?openingVestFraction:1;
       return {stockIncome,grossShares,withholding,netNewShares:grossShares*(1-withholding)*vestFraction};
     }
-    let openingShares=Math.max(0,finite(p.startingStripeEquity))/(history[sy].tender*scale);
+    let openingShares=Math.max(0,finite(p.startingStripeEquity))/((pendingTender(p)?.tender||history[sy].tender)*scale);
     for(const row of rows.filter(row=>row.yr<firstYear)){
       const {yr}=row;
       const may=history[yr].grant;
@@ -283,7 +304,7 @@
     return out;
   }
 
-  const api={active,throughYear,usesGrants,manualComp,manualYear,prefillManual,setup,award,returnFor,pricePath,tenderSchedule,valuationMatrix,validate,compile,dates,
+  const api={active,throughYear,usesGrants,manualComp,manualYear,prefillManual,setup,award,returnFor,pricePath,pendingTender,tenderSchedule,valuationMatrix,validate,compile,dates,
     FACT_KEYS,stripFacts,withFacts};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.StripeGrants=api;
 })(typeof window!=='undefined'?window:this);

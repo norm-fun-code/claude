@@ -2561,6 +2561,8 @@ function renderStripeTab(R,P){
   // the eyes of someone who knows their own vesting calendar.
   const MONTH_NAMES=['','January','February','March','April','May','June','July','August','September','October','November','December'];
   const obsMonth=P.stripeObservedMonth;
+  const pending=yr===sy&&row.sTenderPending;
+  const grant=pending?StripeGrants.tenderSchedule(P,[row]).opening:null;
   const obsLabel=obsMonth?MONTH_NAMES[obsMonth]+' '+sy:'Feb '+sy;
   if(yr===sy&&row.sInOpening>0){
     h+=`<div class="sc sq-observed-note">
@@ -2575,9 +2577,9 @@ function renderStripeTab(R,P){
   // — and the rest becomes the definition list it always was underneath.
   h+=`<section class="sq-lead ui-rise ui-rise-2">
     <div class="sq-figure">
-      <span class="ui-eyebrow">Position${yr>sy?' · start of '+yr:' · as observed'}</span>
-      <strong class="ui-num">${UI.money(row.sBeg)}</strong>
-      <small>${yr>sy?'carried in from '+(yr-1):'at the '+obsLabel+' mark'}</small>
+      <span class="ui-eyebrow">${pending?'Feb '+sy+' · projected position':yr>sy?'Position · start of '+yr:'Position · as observed'}</span>
+      <strong class="ui-num">${UI.money(pending?row.sBeg+row.sAppr:row.sBeg)}</strong>
+      <small>${pending?UI.money(row.sBeg)+' opening · '+(row.sMarked>0?'+':'')+(row.sMarked*100).toFixed(1)+'% at tender':yr>sy?'carried in from '+(yr-1):'at the '+obsLabel+' mark'}</small>
     </div>
     <div class="sq-figure"${stripeWeight>0.5?' data-tone="warn"':''}>
       <span class="ui-eyebrow">Dec ${yr} · projected share of net worth</span>
@@ -2592,12 +2594,13 @@ function renderStripeTab(R,P){
       // pre-bump number under a post-bump caption.
       const next=Math.round(row.sEnd*(1+row.sRate));
       return `<div class="sq-figure">
-      <span class="ui-eyebrow">${P.fiConfig?.enabled&&yr+1>=P.fiConfig.transitionYear&&P.fiConfig.portfolioReturn!=null?'Next year · before sales':'At the next tender · Feb '+(yr+1)}</span>
+      <span class="ui-eyebrow">${P.fiConfig?.enabled&&yr+1>=P.fiConfig.transitionYear&&P.fiConfig.portfolioReturn!=null?'Next year · before sales':(pending?'Following tender · Feb ':'At the next tender · Feb ')+(yr+1)}</span>
       <strong class="ui-num">${UI.money(next)}</strong>
     </div>`;})()}
   </section>`;
 
   h+=`<details class="polish-fold"><summary>Vest details · ${yr}</summary><dl class="sq-facts">
+    ${grant?.may?`<div><dt>May ${yr} · estimated grant</dt><dd class="ui-num">${stripeMatrixShares.format(grant.gross)} shares at ${stripeMatrixPrice.format(grant.may)}</dd></div>`:''}
     <div><dt>Stock income in ${yr}</dt><dd class="ui-num">${UI.money(row.sGross)}</dd></div>
     <div><dt>Withheld at vest</dt><dd class="ui-num">${UI.money(row.sVestTax)} <em>${(row.sVestRate*100).toFixed(0)}%</em></dd></div>
     <div><dt>Reached your account</dt><dd class="ui-num">${UI.money(row.sNew)}${P.stripeGrants?.enabled?' <em>tender value</em>':''}</dd></div>

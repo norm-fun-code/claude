@@ -217,3 +217,71 @@ describe('Tender calendar and available wealth',()=>{
   }
  });
 });
+
+describe('February after rollover',()=>{
+ function rolled(){
+  const p=PM.migrateP(plan());
+  p.stripeGrants.matrixSharePrice={year:2026,price:100};
+  return PM.rollForwardParams({...p,startingStripeEquity:640000,stripeRetY0:.25,stripeObservedMonth:11});
+ }
+ function show(p,billions){
+  const w=workspace();w.ctx.P=structuredClone(p);w.ctx.fmtF=w.ctx.fmt;
+  w.call("stripeWorkspaceSet('prices')");
+  w.call("stripeGrantSet('referenceValuation','"+billions+"')");
+  const saved=PM.migrateP(JSON.parse(JSON.stringify(w.ctx.P)));
+  const rows=M.run(saved).R;
+  w.ctx.rows=rows;w.call('renderStripeWorkspace(rows)');
+  const schedule=G.tenderSchedule(saved,rows);
+  return {saved,rows,r:rows[0],grant:schedule.opening,view:w.elements.chartArea.innerHTML};
+ }
+ it('revalues only carried shares, keeps basis and updates May, December and the following February',()=>{
+  const a=show(rolled(),200),b=show(a.saved,240),c=show(b.saved,144);
+  for(const [x,mark,price] of [[a,800000,125],[b,960000,150],[c,576000,90]]){
+   expect(x.r.sBeg).toBe(640000);
+   expect(x.r.sBeg+x.r.sAppr).toBe(mark);
+   expect(x.view).toContain('$640000 → $'+mark);
+   expect(x.r.sEnd).toBeCloseTo(mark+x.r.sAdded,0);
+   expect(x.grant.may).toBeCloseTo(price);
+   expect(x.grant.gross).toBeCloseTo(x.r.sGross/price);
+   expect(x.r.sBasis).toBe(a.r.sBasis);
+   expect(x.rows[1].sBeg).toBe(x.r.sEnd);
+   expect(x.rows[1].sMarked).toBeCloseTo(x.saved.stripeRetY0);
+   expect(x.saved.stripeGrants.prices[2026].valuation).toBe(160e9);
+  }
+  const w=workspace();
+  w.elements.summaries={};
+  Object.assign(w.ctx,{P:b.saved,rows:b.rows,D,_stripeYear:2027,cockpitExRet:true,UI:{money:w.ctx.fmt,pct:n=>Math.round(n*100)+'%'}});
+  w.call(html.slice(html.indexOf('function renderStripeTab('),html.indexOf('function planLiquidComparable(')));
+  w.call('renderStripeTab(rows,P)');
+  const screen=w.elements.chartArea.innerHTML;
+  expect(screen).toContain('Feb 2027 · projected position');
+  expect(screen).toContain('$960000');
+  expect(screen).toContain('shares at $150.00');
+  expect(screen).toContain('Following tender · Feb 2028');
+  expect(b.r.nw-a.r.nw).toBe(160000);
+  expect(b.rows[1].sEnd).toBeGreaterThan(a.rows[1].sEnd);
+  expect(show(b.saved,240).r.sEnd).toBe(b.r.sEnd);
+ });
+ it('respects January observations, dilution, recorded May prices and post-tender observations',()=>{
+  const p=rolled();p.observedOn='2027-01-19';
+  p.stripeGrants.dilutionRate=.05;
+  p.stripeGrants.prices[2027]={grant:115,valuation:200e9};
+  const x=show(p,240);
+  expect(x.r.sMarked).toBeCloseTo(1.5/1.05-1);
+  expect(x.grant.may).toBe(115);
+  for(const obs of [{observedOn:'2027-02-28'},{stripeObservedMonth:3}]){
+   const after=M.run({...x.saved,...obs}).R[0];
+   expect(after.sMarked).toBe(0);
+   expect(after.sTenderPending).toBe(false);
+  }
+ });
+ it('keeps the opening share count constant in the matrix and rolls the corrected quote again',()=>{
+  const a=show(rolled(),240);
+  const m=G.valuationMatrix(a.saved,a.rows,2028,1);
+  const cell=m.years[0].cells[0];
+  expect(cell.shares-cell.netNewShares).toBeCloseTo(6400+a.grant.net);
+  const next=PM.rollForwardParams(a.saved);
+  expect(next.stripeGrants.prices[2027].tender).toBeCloseTo(150);
+  expect(M.run(next).R[0].sMarked).toBeCloseTo(a.saved.stripeRetY0);
+ });
+});

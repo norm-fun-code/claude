@@ -194,6 +194,7 @@
     // plan opens — which reads as "the whole year is ahead", silently undoing the roll's
     // intent for anyone who then re-observes. Cleared, so it is set again deliberately.
     out.observedOn=null;
+    out.stripeObservedMonth=null;
     out.planStartYear=(P.planStartYear||2026)+1;
     return out;
   }

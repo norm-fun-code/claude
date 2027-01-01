@@ -1054,7 +1054,11 @@ function run(p,rets,compiledGrants){
     // In the unified FI view the last pre-exit carrying value is the opening
     // balance. Replace the annual tender mark with portfolio growth exactly once.
     // Keep tax lots and tender liquidity rules intact for actual sales.
-    const markRate=sharedReturn?ret:yIdx>0?(grantLedger?grantLedger.prices[yr].tender/grantLedger.prices[yr-1].tender-1:simplePrices?simplePrices[yr].tender/simplePrices[yr-1].tender-1:0):0;
+    const quotes=grantLedger?.prices||simplePrices;
+    const priorQuote=!yIdx&&!sharedReturn&&quotes?grantEngine.pendingTender(p):null;
+    const markRate=sharedReturn?ret:yIdx>0
+      ?(quotes?quotes[yr].tender/quotes[yr-1].tender-1:stripeReturn(p,yIdx-1))
+      :priorQuote?quotes[yr].tender/priorQuote.tender-1:0;
     const stripeSalesBlocked=!!shock.stripeSalesBlocked||(fiOn&&fi.stress==='combined'&&yr<fi.transitionYear+2);
     const haircut=Math.min(1,Math.max(0,shock.heldHaircut||0));
     const saleBudget=stripeSalesBlocked?0:liquidityModule.raisableInYear(yr,{heldValue:lotsValue(lots)*(1+markRate)*(1-haircut),vestPerQuarter:normStockNet/4,vestByQuarter},p);
@@ -1078,10 +1082,8 @@ function run(p,rets,compiledGrants){
     // stripeReturn(yIdx) at the END of year yIdx, which credited 2026's gain to the 2026
     // year-end figure — months before any tender had marked it.
     const stripeBegin=lotsValue(lots);
-    // The Feb-yr tender: everything carried in from last year is re-marked by LAST year's
-    // return. Year 0 gets none — the opening balance is already the most recent mark, and
-    // the next tender falls in the following row.
-    const marked=sharedReturn?ret:grantLedger?markRate:(yIdx>0?(simplePrices?simplePrices[yr].tender/simplePrices[yr-1].tender-1:stripeReturn(p,yIdx-1)):0);
+    // Use the same tender for sale capacity and held lots, before adding new vests.
+    const marked=markRate;
     const stripePreGrowth=lotsValue(lots);
     if(marked||haircut)for(const L of lots)L.v*=(1+marked)*(1-haircut);
     if(fiOn&&fi.stress==='combined'&&yr===fi.transitionYear)for(const L of lots)L.v*=.7;
@@ -1274,7 +1276,7 @@ function run(p,rets,compiledGrants){
       // the UI means by "after X% assumed return, marked Feb yr+1". `sMarked` is the rate
       // that actually moved this row's position, which is last year's. They are one year
       // apart by construction and confusing them is the bug this block was rewritten for.
-      sRate:sr,sMarked:marked,sPct:nw>0?stripeEnd/nw:0,
+      sRate:sr,sMarked:marked,sTenderPending:!!priorQuote,sPct:nw>0?stripeEnd/nw:0,
       // `nw` EXCLUDES retirement. It is a component, not a total, and the name has caused
       // exactly the confusion it invites: the cockpit added k401 back and called the result
       // net worth, while the Trajectory chart plotted `nw` and labelled it "Total NW" — two
