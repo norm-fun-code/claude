@@ -60,8 +60,12 @@
   function priorTender(p){
     const sy=p.planStartYear||2026,c=p.stripeGrants;
     const prior=c?.prices?.[sy-1];
-    return p.stripeSimplified&&Number(c?.priceYear)===sy&&prior?.tender>0&&prior.valuation>0
-      &&c.referenceValuation>0?prior:null;
+    if(!c||c.enabled||Number(c.priceYear??sy)!==Number(sy)||!(c.referenceValuation>0))return null;
+    // Older plans retained only a relative index, or no historical row.
+    // Use the same known 2026 valuation as the matrix, only for that year.
+    const valuation=prior?.valuation>0?Number(prior.valuation):Number(sy)===2027?160e9:null;
+    if(!valuation)return null;
+    return {valuation,tender:prior?.tender>0?Number(prior.tender):1,estimated:!(prior?.valuation>0)};
   }
   function pendingTender(p){
     const sy=p.planStartYear||2026;
@@ -79,6 +83,7 @@
     for(let y=Math.min(from,base);y<=Math.max(to,base);y++){
       const o=c.prices?.[y]||{};
       if(y<base){tender=ref;valuation=val;}
+      if(y===base-1&&prior){tender=prior.tender;valuation=prior.valuation;}
       if(y>base){
         const old=valuation, growth=1+returnFor(p,y-1);
         valuation=old>0?old*growth:0;
@@ -89,8 +94,8 @@
       if(o.tender>0)tender=Number(o.tender);
       // A historical override must not move the anchor itself.
       if(y===base){
-        valuation=finite(o.valuation,val);
-        tender=positive(o.tender,prior&&valuation>0?anchor*(valuation/val):anchor);
+        valuation=prior?val:finite(o.valuation,val);
+        tender=prior&&pendingTender(p)?anchor:positive(o.tender,anchor);
       }
       const qa=Array.from({length:4},(_,q)=>positive(o.q409a?.[q],tender*ratio));
       const fmv=Array.from({length:4},(_,q)=>positive(o.vestFMV?.[q],qa[q]));
@@ -117,6 +122,18 @@
     return {quoteYear,quotedPrice,priced,scale,path:history,referencePrice:priced?history[quoteYear].tender*scale:null};
   }
 
+  function vestedCount(p){
+    const record=p.stripeGrants?.openingShares;
+    return record?.year===Number(p.planStartYear)-1&&record.count>0&&Number.isFinite(record.count)?record.count:null;
+  }
+  function openingRate(p,prior,quote){
+    const count=vestedCount(p);
+    if(count&&p.startingStripeEquity>0){
+      const basis=shareBasis(p,p.planStartYear);
+      if(basis.priced)return count*quote.tender*basis.scale/p.startingStripeEquity-1;
+    }
+    return quote.tender/prior.tender-1;
+  }
   function tenderSchedule(p,rows){
     const sy=p.planStartYear||2026;
     const basis=shareBasis(p,sy+10);
@@ -154,7 +171,9 @@
       const vestFraction=row.yr===sy?openingVestFraction:1;
       return {stockIncome,grossShares,withholding,netNewShares:grossShares*(1-withholding)*vestFraction};
     }
-    let openingShares=Math.max(0,finite(p.startingStripeEquity))/((pendingTender(p)?.tender||history[sy].tender)*scale);
+    const pending=pendingTender(p);
+    let openingShares=(pending&&priced&&p.startingStripeEquity>0&&vestedCount(p))||
+      Math.max(0,finite(p.startingStripeEquity))/((pending?.tender||history[sy].tender)*scale);
     for(const row of rows.filter(row=>row.yr<firstYear)){
       const {yr}=row;
       const may=history[yr].grant;
@@ -277,7 +296,7 @@
   // `enabled` is a fact in this sense too: whether you model grants at all is how the plan is
   // built, not one of the futures a case is asking about. It follows the live plan.
   const FACT_KEYS=['version','enabled','throughYear','priceYear','referenceTender','reference409a',
-    'referenceValuation','prices','actualGrants','matrixSharePrice'];
+    'referenceValuation','prices','actualGrants','matrixSharePrice','openingShares'];
   const clone=v=>v&&typeof v==='object'?JSON.parse(JSON.stringify(v)):v;
 
   function stripFacts(params){
@@ -304,7 +323,7 @@
     return out;
   }
 
-  const api={active,throughYear,usesGrants,manualComp,manualYear,prefillManual,setup,award,returnFor,pricePath,pendingTender,tenderSchedule,valuationMatrix,validate,compile,dates,
+  const api={active,throughYear,usesGrants,manualComp,manualYear,prefillManual,setup,award,returnFor,pricePath,pendingTender,vestedCount,openingRate,tenderSchedule,valuationMatrix,validate,compile,dates,
     FACT_KEYS,stripFacts,withFacts};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.StripeGrants=api;
 })(typeof window!=='undefined'?window:this);

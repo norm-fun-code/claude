@@ -66,7 +66,13 @@ function stripeGrantSet(key,value){
   if(raw!==null&&(!Number.isFinite(raw)||raw<0||(key==='priceYear'&&(!Number.isInteger(raw)||raw<2000||raw>2100)))){showToast('Enter a valid non-negative value.','red');return;}
   // Valuations are entered and shown in billions; the model works in dollars.
   const n=raw!==null&&STRIPE_BILLIONS.includes(key)?raw*1e9:raw;
+  const previous=P.stripeGrants?.referenceValuation;
   P.stripeGrants={...StripeGrants.setup(P),...P.stripeGrants,enabled:false,[key]:n};
+  // Preserve shares per dollar of company valuation when changing the forecast.
+  const old=P.stripeGrants;
+  if(key==='referenceValuation'&&n>0&&previous>0&&old.matrixSharePrice?.year===old.priceYear&&StripeGrants.pendingTender(P)){
+    old.matrixSharePrice={...old.matrixSharePrice,price:old.matrixSharePrice.price*n/previous};
+  }
   // A saved valuation override for the rolled year must follow the editor.
   const c=P.stripeGrants;
   if(key==='referenceValuation'&&c.prices?.[c.priceYear]?.valuation>0){
@@ -148,6 +154,7 @@ function stripeMatrixSetPrice(input,year=stripeMatrixData.quoteYear){
     return;
   }
   const c={...StripeGrants.setup(P),...P.stripeGrants};
+  markDirty();
   P.stripeGrants={...c,matrixSharePrice:input.value===''?null:{year,price}};
   savePlannerState();
   render();
@@ -255,10 +262,18 @@ function stripeTenderSelect(year){
   stripeTenderYear=year;
   render();
 }
+function stripeOpeningSet(input){
+  if(!input.checkValidity()||(input.value!==''&&!(input.valueAsNumber>0))){
+    input.value=input.defaultValue;showToast('Enter a positive share count.','red');return;
+  }
+  P.stripeGrants={...P.stripeGrants,openingShares:input.value===''?null:{year:P.planStartYear-1,count:input.valueAsNumber}};
+  markDirty();savePlannerState();render();
+}
 function stripeTenderHtml(R,c){
   const sy=P.planStartYear||2026;
   const data=StripeGrants.tenderSchedule(P,R);
-  const {plans,priced,quoteYear,quotedPrice,referencePrice}=data;
+  const {opening,priced,quoteYear,quotedPrice,referencePrice}=data;
+  const plans=opening?[opening,...data.plans]:data.plans;
   if(!plans.length)return '';
   const focus=plans.find(x=>x.year===stripeTenderYear)||plans[0];
   const labelPrice=v=>v==null?'—':stripeMatrixPrice.format(v);
@@ -273,7 +288,7 @@ function stripeTenderHtml(R,c){
   const afterExit=y=>P.fiConfig?.enabled&&y>=P.fiConfig.transitionYear;
   const lines=plans.map(x=>`<tr class="${focus.year===x.year?'sg-selected':''}">
    <th scope="row"><button type="button" id="sg-pick-${x.year}" aria-pressed="${focus.year===x.year}" onclick="stripeTenderSelect(${x.year})">Feb ${x.year}</button></th>
-   <td>${input(x.year,x.rate)}</td>
+   <td>${x===opening?`<button type="button" class="sg-jump" onclick="stripeWorkspaceSet('prices')">${stripeMatrixPercent(x.valuation/StripeGrants.pendingTender(P).valuation-1)} ↗</button>`:input(x.year,x.rate)}</td>
    <td>${bn(x.valuation)}</td>
    ${priced?`<td>${labelPrice(x.tender)}</td>`:''}
    <td>${dollars(x.stock)}</td>
@@ -292,6 +307,7 @@ function stripeTenderHtml(R,c){
     <div><span>Dec ${y} · Vested holdings</span><strong>${dollars(focus.ending)}</strong><small>After withholding and sales · ${fy?'portfolio return':'February price'}</small></div>
    </div>
    <p class="sg-note">${override?'May uses your recorded grant price.':'May uses the February tender price to estimate shares from annual stock income.'} ${fy?'The portfolio return takes over at exit.':'The plan carries the tender price through December.'} <button class="sg-jump" onclick="stripeWorkspaceSet('matrix')">Model growth after February ↗</button></p>
+   ${opening&&priced?`<div class="sg-start"><label>Dec ${sy-1} vested shares <span class="sg-percent"><input id="sg-opening-shares" type="number" min="0.001" step="any" inputmode="decimal" placeholder="Optional" value="${StripeGrants.vestedCount(P)??''}" onchange="stripeOpeningSet(this)"></span></label></div>`:''}
    <div class="sg-start"><label>Feb ${quoteYear} tender price per share <span class="sg-percent">$<input id="sg-tender-quote" type="number" min="0.01" step="any" inputmode="decimal" value="${quotedPrice??''}" placeholder="${referencePrice==null?'Enter price':referencePrice.toFixed(2)}" onchange="stripeMatrixSetPrice(this,${quoteYear})"></span></label>
     <button class="sg-jump" onclick="stripeWorkspaceSet('prices')">${c.referenceValuation>0?'Feb '+c.priceYear+' valuation · '+bn(c.referenceValuation):'Set reference valuation'} ↗</button></div>
    <div class="sg-tender-head"><h3>Tender growth</h3><div class="sg-presets">${['conservative','base','bull'].map(k=>`<button onclick="applyStripePreset('${k}')">${k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</div></div>
@@ -327,7 +343,7 @@ function renderStripeWorkspace(R){
       const shown=v==null?'':STRIPE_BILLIONS.includes(key)?v/1e9:v;
       return `<label class="sg-field"><span>${label}</span><input id="sg-grant-${key}" type="number" min="0" step="any" value="${shown}" onchange="stripeGrantSet('${key}',this.value)"></label>`;
     };
-    h+=`<section class="sc"><h3>Company valuation</h3><div class="sg-fields">${field('Reference valuation ($B)','referenceValuation',c.referenceValuation)}${field('Reference February year','priceYear',c.priceYear)}${field('Valuation ceiling ($B, optional)','valuationCeiling',c.valuationCeiling)}</div>${StripeGrants.pendingTender(P)&&R[0]?.sTenderPending?`<p class="sg-note">Feb ${sy} · ${fmtF(R[0].sBeg)} → ${fmtF(R[0].sBeg+R[0].sAppr)} before new vests</p>`:''}<p class="sg-note">Each point is a February tender. Growth from Feb ${sy} to Feb ${sy+1} sets the Feb ${sy+1} valuation. May ${sy+1} uses that tender’s share price unless you have a recorded grant price. <button class="sg-jump" onclick="stripeWorkspaceSet('assumptions')">View the share calculation ↗</button></p>${c.dilutionRate>0?`<p class="sg-note">Your existing ${(c.dilutionRate*100).toFixed(1)}% annual dilution assumption is preserved.</p>`:''}</section>`;
+    h+=`<section class="sc"><h3>Company valuation</h3><div class="sg-fields">${field('Reference valuation ($B)','referenceValuation',c.referenceValuation)}${field('Reference February year','priceYear',c.priceYear)}${field('Valuation ceiling ($B, optional)','valuationCeiling',c.valuationCeiling)}</div>${StripeGrants.pendingTender(P)&&R[0]?.sTenderPending?`<p class="sg-note">Feb ${sy} · ${fmtF(R[0].sBeg)} → ${fmtF(R[0].sBeg+R[0].sAppr)} before new vests</p>`:''}<p class="sg-note"><button class="sg-jump" onclick="stripeWorkspaceSet('assumptions')">View the share calculation ↗</button></p>${c.dilutionRate>0?`<p class="sg-note">Your existing ${(c.dilutionRate*100).toFixed(1)}% annual dilution assumption is preserved.</p>`:''}</section>`;
     if(c.referenceValuation>0){
       const candidates=[{name:'Current plan',p:P},...scenarios.map(s=>({name:s.name||'Saved scenario',p:scenarioPlan(s.params)}))];
       const paths=candidates.map(x=>({...x,prices:StripeGrants.pricePath({...x.p,stripeGrants:{...c,...x.p.stripeGrants}},sy,ey)}));

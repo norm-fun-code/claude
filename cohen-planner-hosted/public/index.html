@@ -9,15 +9,15 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
 <script src="/planner-time.js"></script>
-<script src="/stripe-grants.js"></script>
+<script src="/stripe-grants.js?v=tender27b"></script>
 <script src="/social-security.js"></script>
 <script src="/financial-independence.js"></script>
-<script src="/model.js"></script>
+<script src="/model.js?v=tender27b"></script>
 <script src="/stress-tests.js"></script>
 <script src="/family-office.js"></script>
 <script src="/advice.js"></script>
-<script src="/stripe-grants-ui.js"></script>
-<script src="/plan-migrate.js"></script>
+<script src="/stripe-grants-ui.js?v=tender27b"></script>
+<script src="/plan-migrate.js?v=tender27b"></script>
 <script src="/spending.js"></script>
 <script src="/pace.js"></script>
 <script src="/accounts.js"></script>
@@ -2563,6 +2563,8 @@ function renderStripeTab(R,P){
   const obsMonth=P.stripeObservedMonth;
   const pending=yr===sy&&row.sTenderPending;
   const grant=pending?StripeGrants.tenderSchedule(P,[row]).opening:null;
+  const prior=pending?StripeGrants.pendingTender(P):null;
+  const count=pending&&grant?.tender?StripeGrants.vestedCount(P):null;
   const obsLabel=obsMonth?MONTH_NAMES[obsMonth]+' '+sy:'Feb '+sy;
   if(yr===sy&&row.sInOpening>0){
     h+=`<div class="sc sq-observed-note">
@@ -2579,7 +2581,8 @@ function renderStripeTab(R,P){
     <div class="sq-figure">
       <span class="ui-eyebrow">${pending?'Feb '+sy+' · projected position':yr>sy?'Position · start of '+yr:'Position · as observed'}</span>
       <strong class="ui-num">${UI.money(pending?row.sBeg+row.sAppr:row.sBeg)}</strong>
-      <small>${pending?UI.money(row.sBeg)+' opening · '+(row.sMarked>0?'+':'')+(row.sMarked*100).toFixed(1)+'% at tender':yr>sy?'carried in from '+(yr-1):'at the '+obsLabel+' mark'}</small>
+      <small>${pending?'Dec '+(sy-1)+' · '+UI.money(row.sBeg)+' opening':yr>sy?'carried in from '+(yr-1):'at the '+obsLabel+' mark'}</small>
+      ${pending?`<small>${count?stripeMatrixShares.format(count)+' shares × '+stripeMatrixPrice.format(grant.tender):'Estimated · '+stripeMatrixBillions(prior.valuation)+' → '+stripeMatrixBillions(grant.valuation)}</small>`:''}
     </div>
     <div class="sq-figure"${stripeWeight>0.5?' data-tone="warn"':''}>
       <span class="ui-eyebrow">Dec ${yr} · projected share of net worth</span>
@@ -7341,7 +7344,7 @@ if(window.__SHARED_DEMO__){
   // writing to the owner's plan is the worst failure available here and the belt is one line.
   _planLoaded=true;
   savePlannerState=()=>{};
-  enterDemoMode({shared:true});
+  document.addEventListener('DOMContentLoaded',()=>enterDemoMode({shared:true}),{once:true});
 } else {
 loadAdvisorState();
 // Handle OAuth redirect results

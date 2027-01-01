@@ -742,7 +742,7 @@ function run(p,rets,compiledGrants){
   const R=[];
   let carryingPrice=null;
   const grantLedger=grantEngine.active(p)?(compiledGrants||grantEngine.compile(p)):null;
-  const simplePrices=p.stripeSimplified&&p.stripeGrants?.referenceTender>0?grantEngine.pricePath(p,sy-1,ey+1):null;
+  const simplePrices=!grantLedger&&((p.stripeSimplified&&p.stripeGrants?.referenceTender>0)||grantEngine.pendingTender(p))?grantEngine.pricePath(p,sy-1,ey+1):null;
   for(let yr=sy;yr<=ey;yr++){
     const fiOn=!!fi&&yr>=fi.transitionYear;
     const sharedReturn=fiOn&&Number.isFinite(fi.portfolioReturn);
@@ -1058,7 +1058,7 @@ function run(p,rets,compiledGrants){
     const priorQuote=!yIdx&&!sharedReturn&&quotes?grantEngine.pendingTender(p):null;
     const markRate=sharedReturn?ret:yIdx>0
       ?(quotes?quotes[yr].tender/quotes[yr-1].tender-1:stripeReturn(p,yIdx-1))
-      :priorQuote?quotes[yr].tender/priorQuote.tender-1:0;
+      :priorQuote?grantEngine.openingRate(p,priorQuote,quotes[yr]):0;
     const stripeSalesBlocked=!!shock.stripeSalesBlocked||(fiOn&&fi.stress==='combined'&&yr<fi.transitionYear+2);
     const haircut=Math.min(1,Math.max(0,shock.heldHaircut||0));
     const saleBudget=stripeSalesBlocked?0:liquidityModule.raisableInYear(yr,{heldValue:lotsValue(lots)*(1+markRate)*(1-haircut),vestPerQuarter:normStockNet/4,vestByQuarter},p);

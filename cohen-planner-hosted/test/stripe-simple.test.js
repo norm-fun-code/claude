@@ -285,3 +285,42 @@ describe('February after rollover',()=>{
   expect(M.run(next).R[0].sMarked).toBeCloseTo(a.saved.stripeRetY0);
  });
 });
+
+describe('saved January plan with only a current quote',()=>{
+ function january(){
+  return {...PM.migrateP(plan()),planStartYear:2027,startingStripeEquity:647000,
+   observedOn:'2027-01-01',stripeRetY0:.3,stripeGrants:{...G.setup({planStartYear:2027}),
+   referenceTender:1,referenceValuation:230e9,matrixSharePrice:{year:2027,price:88}}};
+ }
+ it('uses last February for the opening shares, shows this February before vesting and leaves 2028 growth separate',()=>{
+  for(const prior of [undefined,{tender:1,valuation:0}]){
+   const p=january();if(prior)p.stripeGrants.prices[2026]=prior;
+   const rows=M.run(p).R,r=rows[0];
+   expect(r.sBeg).toBe(647000);
+   expect(r.sMarked).toBeCloseTo(230/160-1);
+   expect(r.sBeg+r.sAppr).toBe(930063);
+   expect(rows[1].sMarked).toBeCloseTo(.3);
+   const data=G.tenderSchedule(p,rows);
+   expect(data.opening.may).toBeCloseTo(88);
+   expect(data.plans[0].tender).toBeCloseTo(114.4);
+   const w=workspace();Object.assign(w.ctx,{P:p,rows,fmtF:w.ctx.fmt});
+   const view=w.call('stripeTenderHtml(rows,P.stripeGrants)');
+   expect(view).toContain('<option selected>2027</option>');
+   expect(view).toContain('May 2027 · Estimated grant');
+   expect(view).not.toContain('stripeRetY-1');
+   w.call("stripeGrantSet('referenceValuation','240')");
+   expect(M.run(w.ctx.P).R[0].sAppr).toBe(323500);
+   expect(w.ctx.P.stripeGrants.matrixSharePrice.price).toBeCloseTo(88*240/230);
+  }
+ });
+ it('uses dated shares over inferred shares, then expires the count after rollover or a new mark',()=>{
+  const p=january();p.stripeGrants.openingShares={year:2026,count:10909};
+  const rows=M.run(p).R;
+  expect(rows[0].sBeg+rows[0].sAppr).toBe(959992);
+  const cell=G.valuationMatrix(p,rows,2028,1).years[0].cells[0];
+  expect(cell.shares-cell.netNewShares).toBeCloseTo(10909+G.tenderSchedule(p,rows).opening.net);
+  expect(M.run({...p,observedOn:'2027-03-01'}).R[0].sMarked).toBe(0);
+  expect(G.vestedCount(PM.rollForwardParams(p))).toBeNull();
+ });
+});
+
